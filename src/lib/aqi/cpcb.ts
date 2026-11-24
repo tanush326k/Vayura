@@ -193,6 +193,10 @@ export function calculateCPCBAQI(
   let pm25Present = false;
   let pm10Present = false;
   let dataAvailabilityFailuresCount = 0;
+  let averagingPeriodFailuresCount = 0;
+  let particulateMeasurementProvided = false;
+  let particulateAveragingPeriodFailure = false;
+  let particulateDataAvailabilityFailure = false;
 
   for (const reading of readings) {
     const meta = POLLUTANT_REGISTRY[reading.pollutant];
@@ -201,14 +205,48 @@ export function calculateCPCBAQI(
       continue;
     }
 
-    // Check minimum data availability requirement (>= 16h as per CPCB standard)
-    if (!reading.isDataAvailabilityValid) {
+    const isParticulate = reading.pollutant === "PM25" || reading.pollutant === "PM10";
+    if (isParticulate) particulateMeasurementProvided = true;
+
+    // CPCB sub-indices require pollutant-specific averaging periods.
+    // O3 uses 1-hour averaging for concentrations above 200 µg/m³; otherwise 8-hour.
+    const expectedAveragingPeriodHours =
+      reading.pollutant === "O3" && reading.concentration > 200
+        ? 1
+        : meta.standardAveragingPeriod === "24h"
+          ? 24
+          : meta.standardAveragingPeriod === "8h"
+            ? 8
+            : 1;
+    const hasValidAveragingPeriod =
+      typeof reading.averagingPeriodHours === "number" &&
+      Number.isFinite(reading.averagingPeriodHours) &&
+      reading.averagingPeriodHours === expectedAveragingPeriodHours;
+
+    if (!hasValidAveragingPeriod) {
       calculationLog.push(
-        `Pollutant ${reading.pollutant} discarded: data availability (${reading.dataAvailabilityHours}h) < CPCB minimum required (${meta.minDataAvailabilityHours}h)`
+        `Pollutant ${reading.pollutant} discarded: averaging period (${reading.averagingPeriodHours ?? "unknown"}h) does not match required CPCB period (${expectedAveragingPeriodHours}h).`
+      );
+      averagingPeriodFailuresCount++;
+      if (isParticulate) particulateAveragingPeriodFailure = true;
+    }
+
+    // Require known, finite monitoring availability of at least the pollutant-specific minimum.
+    const hasValidDataAvailability =
+      reading.isDataAvailabilityValid === true &&
+      typeof reading.dataAvailabilityHours === "number" &&
+      Number.isFinite(reading.dataAvailabilityHours) &&
+      reading.dataAvailabilityHours >= meta.minDataAvailabilityHours;
+
+    if (!hasValidDataAvailability) {
+      calculationLog.push(
+        `Pollutant ${reading.pollutant} discarded: data availability (${reading.dataAvailabilityHours ?? "unknown"}h) does not meet CPCB minimum (${meta.minDataAvailabilityHours}h).`
       );
       dataAvailabilityFailuresCount++;
-      continue;
+      if (isParticulate) particulateDataAvailabilityFailure = true;
     }
+
+    if (!hasValidAveragingPeriod || !hasValidDataAvailability) continue;
 
     // Trace extreme data quality flags
     if (reading.qualityStatus === "SUSPICIOUS_EXTREME") {
@@ -260,14 +298,24 @@ export function calculateCPCBAQI(
 
   // Condition 1: Missing particulate matter
   if (!hasRequiredParticulate) {
+    const status: AQICalculationStatus =
+      particulateMeasurementProvided && particulateAveragingPeriodFailure
+        ? "INSUFFICIENT_MEASUREMENT_METADATA"
+        : particulateMeasurementProvided && particulateDataAvailabilityFailure
+          ? "INSUFFICIENT_DATA_AVAILABILITY"
+          : "MISSING_PARTICULATE";
     const message =
-      availableCount >= 3
-        ? "CPCB NAQI requires at least one particulate matter indicator (PM2.5 or PM10) to be monitored. Individual sub-indices are provided for transparency, but overall AQI cannot be declared."
-        : "CPCB NAQI requires at least one particulate matter indicator (PM2.5 or PM10) and minimum 3 pollutants.";
+      status === "INSUFFICIENT_MEASUREMENT_METADATA"
+        ? "Particulate measurements were supplied, but their averaging-period metadata is missing or incompatible with CPCB requirements. Overall AQI cannot be declared."
+        : status === "INSUFFICIENT_DATA_AVAILABILITY"
+          ? "Particulate measurements were supplied, but their monitoring data availability does not meet CPCB requirements. Overall AQI cannot be declared."
+          : availableCount >= 3
+            ? "CPCB NAQI requires at least one particulate matter indicator (PM2.5 or PM10) to be monitored. Individual sub-indices are provided for transparency, but overall AQI cannot be declared."
+            : "CPCB NAQI requires at least one particulate matter indicator (PM2.5 or PM10) and minimum 3 pollutants.";
 
-    calculationLog.push(`Calculation stopped: Missing mandatory PM.`);
+    calculationLog.push(`Calculation stopped: ${status}.`);
     return {
-      status: "MISSING_PARTICULATE",
+      status,
       aqi: null,
       category: null,
       dominantPollutant: null,
@@ -288,9 +336,11 @@ export function calculateCPCBAQI(
   // Condition 2: Less than 3 pollutants available
   if (availableCount < 3) {
     const status: AQICalculationStatus =
-      dataAvailabilityFailuresCount > 0
-        ? "INSUFFICIENT_DATA_AVAILABILITY"
-        : "INSUFFICIENT_POLLUTANTS";
+      averagingPeriodFailuresCount > 0
+        ? "INSUFFICIENT_MEASUREMENT_METADATA"
+        : dataAvailabilityFailuresCount > 0
+          ? "INSUFFICIENT_DATA_AVAILABILITY"
+          : "INSUFFICIENT_POLLUTANTS";
 
     const message = `CPCB NAQI requires at least 3 pollutants (currently available: ${availableCount}). Individual sub-indices are provided for transparency, but overall AQI cannot be officially declared.`;
 

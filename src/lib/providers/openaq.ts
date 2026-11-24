@@ -255,6 +255,7 @@ export class OpenAQAdapter {
         retrievalTimestamp: new Date().toISOString(),
         dataType: "OBSERVED",
         averagingPeriodHours: normalized.averagingPeriodHours,
+        dataAvailabilityHours: normalized.dataAvailabilityHours,
         qualityStatus,
         attribution: {
           name: "OpenAQ Community Platform",

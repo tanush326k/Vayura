@@ -163,6 +163,7 @@ export class DataGovInAdapter {
           retrievalTimestamp: new Date().toISOString(),
           dataType: "OBSERVED",
           averagingPeriodHours: normalized.averagingPeriodHours,
+          dataAvailabilityHours: normalized.dataAvailabilityHours,
           qualityStatus: normalized.qualityStatus,
           attribution: {
             name: "Open Government Data (OGD) Platform India",

@@ -232,6 +232,90 @@ describe("Overall CPCB NAQI Calculation Engine", () => {
     expect(result.availablePollutantsCount).toBe(2);
   });
 
+  it("rejects missing or incompatible averaging-period metadata", () => {
+    const missingPeriod = {
+      ...createReading("PM25", 45),
+      averagingPeriodHours: null,
+    };
+    const result = calculateCPCBAQI([
+      missingPeriod,
+      createReading("PM10", 175),
+      createReading("NO2", 20),
+    ]);
+
+    expect(result.status).toBe("INSUFFICIENT_MEASUREMENT_METADATA");
+    expect(result.aqi).toBeNull();
+    expect(result.subIndices.PM25).toBeUndefined();
+    expect(result.subIndices.PM10).toBeDefined();
+
+    const incompatiblePeriod = {
+      ...createReading("PM25", 45),
+      averagingPeriodHours: 8,
+    };
+    const incompatibleResult = calculateCPCBAQI([
+      incompatiblePeriod,
+      createReading("PM10", 175),
+      createReading("NO2", 20),
+    ]);
+    expect(incompatibleResult.status).toBe("INSUFFICIENT_MEASUREMENT_METADATA");
+    expect(incompatibleResult.subIndices.PM25).toBeUndefined();
+  });
+
+  it("rejects missing data-availability metadata", () => {
+    const missingAvailability = {
+      ...createReading("PM25", 45),
+      dataAvailabilityHours: null,
+      isDataAvailabilityValid: false,
+    };
+    const result = calculateCPCBAQI([
+      missingAvailability,
+      createReading("PM10", 175),
+      createReading("NO2", 20),
+    ]);
+
+    expect(result.status).toBe("INSUFFICIENT_DATA_AVAILABILITY");
+    expect(result.aqi).toBeNull();
+    expect(result.subIndices.PM25).toBeUndefined();
+  });
+
+  it("applies the CPCB ozone averaging-period exception", () => {
+    const atThreshold = calculateCPCBAQI([
+      createReading("PM25", 45),
+      createReading("NO2", 20),
+      createReading("O3", 200),
+    ]);
+    expect(atThreshold.status).toBe("SUCCESS");
+    expect(atThreshold.subIndices.O3).toBeDefined();
+
+    const aboveThresholdOneHour = calculateCPCBAQI([
+      createReading("PM25", 45),
+      createReading("NO2", 20),
+      { ...createReading("O3", 201), averagingPeriodHours: 1 },
+    ]);
+    expect(aboveThresholdOneHour.status).toBe("SUCCESS");
+    expect(aboveThresholdOneHour.subIndices.O3).toBeDefined();
+
+    const aboveThresholdEightHours = calculateCPCBAQI([
+      createReading("PM25", 45),
+      createReading("NO2", 20),
+      createReading("O3", 201),
+    ]);
+    expect(aboveThresholdEightHours.status).toBe("INSUFFICIENT_MEASUREMENT_METADATA");
+    expect(aboveThresholdEightHours.subIndices.O3).toBeUndefined();
+  });
+
+  it("does not report particulate matter as missing when supplied PM is rejected for metadata", () => {
+    const result = calculateCPCBAQI([
+      { ...createReading("PM25", 45), averagingPeriodHours: null },
+      createReading("NO2", 20),
+      createReading("SO2", 20),
+    ]);
+
+    expect(result.status).toBe("INSUFFICIENT_MEASUREMENT_METADATA");
+    expect(result.hasRequiredParticulate).toBe(false);
+    expect(result.aqi).toBeNull();
+  });
+
   it("handles extreme readings with traceability flags rather than dropping them", () => {
     const readings: NormalizedPollutantReading[] = [
       createReading("PM25", 5200, 24, "SUSPICIOUS_EXTREME"), // Extreme reading flagged

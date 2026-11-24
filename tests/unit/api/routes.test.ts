@@ -133,6 +133,7 @@ describe("API Route Handlers", () => {
           retrievalTimestamp: new Date().toISOString(),
           dataType: "OBSERVED",
           averagingPeriodHours: 24,
+          dataAvailabilityHours: 24,
           qualityStatus: "VALID",
         },
         {
@@ -145,6 +146,7 @@ describe("API Route Handlers", () => {
           retrievalTimestamp: new Date().toISOString(),
           dataType: "OBSERVED",
           averagingPeriodHours: 24,
+          dataAvailabilityHours: 24,
           qualityStatus: "VALID",
         },
         {
@@ -157,6 +159,7 @@ describe("API Route Handlers", () => {
           retrievalTimestamp: new Date().toISOString(),
           dataType: "OBSERVED",
           averagingPeriodHours: 24,
+          dataAvailabilityHours: 24,
           qualityStatus: "VALID",
         },
       ]);
@@ -189,6 +192,7 @@ describe("API Route Handlers", () => {
           retrievalTimestamp: new Date().toISOString(),
           dataType: "OBSERVED",
           averagingPeriodHours: 24,
+          dataAvailabilityHours: 24,
           qualityStatus: "VALID",
         },
       ]);

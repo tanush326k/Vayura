@@ -65,7 +65,8 @@ export const UnifiedObservationSchema = z.object({
   measurementTimestamp: z.string(), // ISO 8601
   retrievalTimestamp: z.string(), // ISO 8601
   dataType: z.literal("OBSERVED"),
-  averagingPeriodHours: z.number().positive(),
+  averagingPeriodHours: z.number().positive().nullable(),
+  dataAvailabilityHours: z.number().nonnegative().nullable(),
   qualityStatus: QualityStatusSchema,
   attribution: DataAttributionSchema.optional(),
 });

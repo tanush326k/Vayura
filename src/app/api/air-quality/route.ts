@@ -97,6 +97,7 @@ export async function GET(request: NextRequest) {
         concentration: obs.concentration,
         unit: obs.unit,
         averagingPeriodHours: obs.averagingPeriodHours,
+        dataAvailabilityHours: obs.dataAvailabilityHours,
       });
       if (norm) {
         normalizedReadings.push(norm);

@@ -213,8 +213,8 @@ export interface RawPollutantMeasurement {
   pollutant: PollutantCode | string;
   concentration: number | null | undefined;
   unit: PollutantInputUnit | string;
-  averagingPeriodHours?: number;
-  dataAvailabilityHours?: number; // Valid hours of monitoring data collected over 24h cycle
+  averagingPeriodHours?: number | null;
+  dataAvailabilityHours?: number | null; // Valid hours of monitoring data collected over 24h cycle
 }
 
 /**
@@ -224,9 +224,9 @@ export interface NormalizedPollutantReading {
   pollutant: PollutantCode;
   concentration: number; // In CPCB standard unit
   standardUnit: "ug/m3" | "mg/m3";
-  averagingPeriodHours: number;
-  dataAvailabilityHours: number;
-  isDataAvailabilityValid: boolean; // >= 16 hours
+  averagingPeriodHours: number | null;
+  dataAvailabilityHours: number | null;
+  isDataAvailabilityValid: boolean; // true only when known availability meets the CPCB minimum
   qualityStatus: DataQualityStatus;
   isExtremeValue: boolean;
   qualityNotes?: string;
@@ -265,6 +265,7 @@ export type AQICalculationStatus =
   | "INSUFFICIENT_POLLUTANTS" // Less than 3 valid pollutants available
   | "MISSING_PARTICULATE" // Neither PM2.5 nor PM10 is available
   | "INSUFFICIENT_DATA_AVAILABILITY" // Data availability fell below 16h requirement
+  | "INSUFFICIENT_MEASUREMENT_METADATA" // Missing or incompatible averaging period or data availability metadata
   | "INVALID_INPUT"; // Malformed or negative input values
 
 /**

@@ -244,12 +244,12 @@ export function normalizeMeasurement(
   }
 
   const meta = POLLUTANT_REGISTRY[pollutant];
-  const averagingPeriodHours =
-    raw.averagingPeriodHours ?? (meta.standardAveragingPeriod === "8h" ? 8 : 24);
+  const averagingPeriodHours = raw.averagingPeriodHours ?? null; // Preserve unknown
 
   // Data availability: CPCB requires >= 16 hours across the 24h cycle for all pollutants
-  const dataAvailabilityHours = raw.dataAvailabilityHours ?? 24;
+  const dataAvailabilityHours = raw.dataAvailabilityHours ?? null;
   const isDataAvailabilityValid =
+    typeof dataAvailabilityHours === 'number' &&
     dataAvailabilityHours >= meta.minDataAvailabilityHours;
 
   return {
