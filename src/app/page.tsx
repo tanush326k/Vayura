@@ -3,15 +3,19 @@ import { useState, useEffect } from 'react';
 import { loadConsent, saveConsent, clearConsent } from '@/lib/consent/storage';
 
 export default function HomePage() {
+  // Local consent state (from IndexedDB)
   const [consent, setConsent] = useState<boolean | null>(null);
+  // Tracks whether server-side consent session is established in this page session
+  const [serverConsent, setServerConsent] = useState(false);
   const [showModal, setShowModal] = useState(false);
 
-  // Load consent on client mount
+  // Load local consent on component mount
   useEffect(() => {
     (async () => {
       try {
         const loaded = await loadConsent();
         setConsent(loaded);
+        // Do not assume server side consent; will be set after successful registration
       } catch (e) {
         console.error('Failed to load consent:', e);
         setConsent(null);
@@ -19,32 +23,125 @@ export default function HomePage() {
     })();
   }, []);
 
+  // Ask Gemini button handler – only enabled when server consent is confirmed
   const handleAskGemini = async () => {
-    if (consent) {
-      // Consent already granted – proceed (Gemini call would happen here)
+    if (serverConsent) {
       console.log('Gemini request would be made');
     } else {
       setShowModal(true);
     }
   };
 
+  // Allow consent – save locally then register server‑side consent
   const handleAllow = async () => {
     try {
+      // Save locally first
       await saveConsent(true);
-      setConsent(true);
+      // Register server side consent
+      const res = await fetch('/api/consent/register', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setConsent(true);
+        setServerConsent(true);
+      } else {
+        // Registration failed – attempt to clear local consent
+        try {
+          await clearConsent();
+        } catch (e) {
+          console.error('Failed to clear local consent after registration error:', e);
+        }
+        setConsent(null);
+        setServerConsent(false);
+        alert('Consent registration failed. Your consent has not been saved.');
+        console.error('Consent registration failed with status', res.status);
+      }
     } catch (e) {
-      console.error('Failed to save consent:', e);
+      console.error('Error during consent registration:', e);
+      try {
+        await clearConsent();
+      } catch (e2) {
+        console.error('Failed to clear local consent after exception:', e2);
+      }
+      setConsent(null);
+      setServerConsent(false);
+      alert('Consent registration failed due to a network or unexpected error.');
+    } finally {
+      setShowModal(false);
+    }
+  
+    try {
+      // Save locally first
+      await saveConsent(true);
+      // Register server side consent
+      const res = await fetch('/api/consent/register', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setConsent(true);
+        setServerConsent(true);
+      } else {
+        // Registration failed – rollback local consent
+        await clearConsent();
+        setConsent(null);
+        setServerConsent(false);
+        console.error('Consent registration failed with status', res.status);
+      }
+    } catch (e) {
+      console.error('Error during consent registration:', e);
+      try {
+        await clearConsent();
+      } catch {}
+      setConsent(null);
+      setServerConsent(false);
     } finally {
       setShowModal(false);
     }
   };
 
+  // Revoke consent – clear locally and request server revocation
   const handleRevoke = async () => {
+    // Immediately disable server‑side consent UI
+    setServerConsent(false);
+    // Clear local consent UI state
+    setConsent(null);
+    // Attempt to clear IndexedDB consent (best‑effort)
+    try {
+      await clearConsent();
+    } catch (e) {
+      console.error('Failed to clear local consent during revocation:', e);
+    }
+    // Attempt server‑side revocation
+    try {
+      const res = await fetch('/api/consent/revoke', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        console.warn('Server consent revocation failed with status', res.status);
+        alert('Server revocation failed; your consent may still be active on the server.');
+      }
+    } catch (e) {
+      console.error('Error during consent revocation request:', e);
+      alert('Server revocation request failed; your consent may still be active on the server.');
+    }
+  
     try {
       await clearConsent();
       setConsent(null);
+      setServerConsent(false);
+      const res = await fetch('/api/consent/revoke', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        console.warn('Server consent revocation failed with status', res.status);
+        alert('Failed to revoke consent on server. Please try again.');
+      }
     } catch (e) {
-      console.error('Failed to clear consent:', e);
+      console.error('Error during consent revocation:', e);
     }
   };
 
