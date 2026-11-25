@@ -4,13 +4,14 @@
  * VAYURA — Air Quality Intelligence Platform
  * src/app/dashboard/page.tsx
  *
- * Milestone 2 Step 1 — Dashboard Core: AQI Hero Card + Station Selection.
- * Scope: AQI hero card and station selector only.
+ * Milestone 2 Steps 1–2 — Dashboard Core: AQI Hero Card + Station Selection
+ * + Pollutant Sub-index Breakdown.
  * No charts, forecasts, maps, or additional features.
  */
 
 import { useCallback, useState } from 'react';
 import AQIHeroCard from '@/components/AQIHeroCard';
+import PollutantBreakdown from '@/components/PollutantBreakdown';
 import StationSelector from '@/components/StationSelector';
 import { useAirQuality } from '@/lib/aqi/useAirQuality';
 import Link from 'next/link';
@@ -54,6 +55,13 @@ export default function DashboardPage() {
         <section aria-label="Current air quality index">
           <AQIHeroCard data={data} loading={loading} error={error} />
         </section>
+
+        {/* Pollutant breakdown — rendered only when sub-index data is available */}
+        {data && Object.keys(data.subIndices).length > 0 && (
+          <section aria-label="Pollutant sub-index breakdown">
+            <PollutantBreakdown data={data} />
+          </section>
+        )}
       </div>
     </main>
   );
