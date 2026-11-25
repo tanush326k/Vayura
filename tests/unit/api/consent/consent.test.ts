@@ -4,15 +4,20 @@ import { NextRequest } from 'next/server';
 import { POST as registerHandler } from '@/app/api/consent/register/route';
 import { POST as revokeHandler } from '@/app/api/consent/revoke/route';
 
-describe('Consent registration API', () => {
-  const originalAppOrigin = process.env.APP_ORIGIN;
+// Preserve original env vars so we do not leak state between test runs
+const originalAppOrigin = process.env.APP_ORIGIN;
+const originalConsentSecret = process.env.CONSENT_TOKEN_SECRET;
 
+describe('Consent registration API', () => {
   beforeEach(() => {
     process.env.APP_ORIGIN = 'https://myapp.example';
+    // 64‑character secret (≥32 bytes) – safe for tests only
+    process.env.CONSENT_TOKEN_SECRET = 'a'.repeat(64);
   });
 
   afterAll(() => {
     process.env.APP_ORIGIN = originalAppOrigin;
+    process.env.CONSENT_TOKEN_SECRET = originalConsentSecret;
   });
 
   function makeRequest(origin?: string): NextRequest {
