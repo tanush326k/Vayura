@@ -10,22 +10,13 @@ describe('Consent registration API', () => {
 
   beforeEach(() => {
     process.env.APP_ORIGIN = 'https://myapp.example';
-    // 64‑character secret (≥32 bytes) – safe for tests only
+    // 64-character secret (>=32 bytes) - safe for tests only
     process.env.CONSENT_TOKEN_SECRET = 'a'.repeat(64);
   });
 
   afterAll(() => {
     process.env.APP_ORIGIN = originalAppOrigin;
     process.env.CONSENT_TOKEN_SECRET = originalConsentSecret;
-  });
-  const originalAppOrigin = process.env.APP_ORIGIN;
-
-  beforeEach(() => {
-    process.env.APP_ORIGIN = 'https://myapp.example';
-  });
-
-  afterAll(() => {
-    process.env.APP_ORIGIN = originalAppOrigin;
   });
 
   function makeRequest(origin?: string): NextRequest {

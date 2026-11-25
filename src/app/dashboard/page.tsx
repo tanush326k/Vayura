@@ -1,0 +1,60 @@
+"use client";
+
+/**
+ * VAYURA — Air Quality Intelligence Platform
+ * src/app/dashboard/page.tsx
+ *
+ * Milestone 2 Step 1 — Dashboard Core: AQI Hero Card + Station Selection.
+ * Scope: AQI hero card and station selector only.
+ * No charts, forecasts, maps, or additional features.
+ */
+
+import { useCallback, useState } from 'react';
+import AQIHeroCard from '@/components/AQIHeroCard';
+import StationSelector from '@/components/StationSelector';
+import { useAirQuality } from '@/lib/aqi/useAirQuality';
+import Link from 'next/link';
+
+export default function DashboardPage() {
+  const [stationId, setStationId] = useState<string | null>(null);
+
+  // Stable callback — StationSelector uses a ref internally, but we memo here
+  // so the prop identity doesn't change on re-renders caused by AQI state updates.
+  const handleStationSelect = useCallback((id: string) => {
+    setStationId(id);
+  }, []);
+
+  const { data, loading, error } = useAirQuality(stationId);
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8">
+      <div className="mx-auto max-w-2xl space-y-6">
+        {/* Header */}
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Air Quality Dashboard</h1>
+            <p className="text-sm text-slate-500">
+              Real-time CPCB NAQI — based on ground station observations
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="text-sm text-indigo-600 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+          >
+            ← Home
+          </Link>
+        </header>
+
+        {/* Station selector */}
+        <section aria-label="Station selection">
+          <StationSelector onSelect={handleStationSelect} />
+        </section>
+
+        {/* AQI hero */}
+        <section aria-label="Current air quality index">
+          <AQIHeroCard data={data} loading={loading} error={error} />
+        </section>
+      </div>
+    </main>
+  );
+}
