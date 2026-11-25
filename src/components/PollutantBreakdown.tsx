@@ -5,33 +5,17 @@
  * src/components/PollutantBreakdown.tsx
  *
  * Milestone 2 Step 2 — Pollutant sub-index breakdown panel.
- *
- * Displays the pollutants whose sub-indices were successfully calculated by the
- * CPCB engine (CPCBAQIResult.subIndices). Each entry shows:
- *   - Pollutant formula and full name (from POLLUTANT_REGISTRY)
- *   - Measured concentration and unit (from SubIndexResult — real sensor value)
- *   - CPCB sub-index integer
- *   - CPCB category with its official colour
- *   - Quality flag when SUSPICIOUS_EXTREME
- *
- * Pollutants absent from subIndices did not meet CPCB data-availability or
- * averaging-period criteria; they are NOT shown to avoid implying zero or N/A
- * values when the reason may be data quality, not absence of the pollutant.
- *
- * The dominant pollutant(s) are highlighted.
- *
- * No AQI calculations are performed here. All values are taken verbatim from
- * the backend CPCBAQIResult.
+ * Displays pollutants whose sub-indices were computed by the CPCB engine.
  */
 
 import type { CPCBAQIResult, PollutantCode, SubIndexResult } from "@/lib/aqi/types";
 import { CPCB_CATEGORIES, POLLUTANT_REGISTRY } from "@/lib/aqi/types";
+import { FlaskConical } from "lucide-react";
 
 interface PollutantBreakdownProps {
   data: CPCBAQIResult;
 }
 
-/** Renders a human-readable unit label. */
 function unitLabel(unit: "ug/m3" | "mg/m3"): string {
   return unit === "ug/m3" ? "µg/m³" : "mg/m³";
 }
@@ -39,145 +23,117 @@ function unitLabel(unit: "ug/m3" | "mg/m3"): string {
 interface RowProps {
   entry: SubIndexResult;
   isDominant: boolean;
+  maxSubIndex: number;
 }
 
-function PollutantRow({ entry, isDominant }: RowProps) {
+function PollutantRow({ entry, isDominant, maxSubIndex }: RowProps) {
   const meta = POLLUTANT_REGISTRY[entry.pollutant];
   const catInfo = CPCB_CATEGORIES[entry.category];
   const isFlagged = entry.qualityStatus === "SUSPICIOUS_EXTREME";
+  const barWidth = maxSubIndex > 0 ? (entry.subIndex / 500) * 100 : 0;
 
   return (
-    <tr
-      className={`border-b border-slate-100 last:border-0 ${
-        isDominant ? "bg-slate-50" : "bg-white"
+    <div
+      className={`rounded-xl border p-4 transition-colors ${
+        isDominant
+          ? "border-white/15 bg-white/6"
+          : "border-white/6 bg-white/3"
       }`}
     >
-      {/* Pollutant */}
-      <td className="py-3 pl-4 pr-2 text-sm">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-slate-800">{meta.formula}</span>
-          {isDominant && (
-            <span
-              className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-xs font-medium text-indigo-700"
-              aria-label="Dominant pollutant"
-            >
-              dominant
-            </span>
-          )}
-          {isFlagged && (
-            <span
-              className="rounded-full bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-700"
-              title="Quality flag: concentration is suspiciously extreme and has been flagged for review"
-            >
-              ⚠ flagged
-            </span>
-          )}
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-white/90">{meta.formula}</span>
+            {isDominant && (
+              <span className="rounded-full bg-indigo-500/20 border border-indigo-500/30 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                dominant
+              </span>
+            )}
+            {isFlagged && (
+              <span className="rounded-full bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                ⚠ flagged
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 text-xs text-white/35">{meta.name}</div>
         </div>
-        <div className="mt-0.5 text-xs text-slate-400">{meta.name}</div>
-      </td>
+        <div className="text-right shrink-0">
+          <span
+            className="text-xl font-black tabular-nums"
+            style={{ color: catInfo.colorHex }}
+          >
+            {entry.subIndex}
+          </span>
+          <div className="text-[10px] text-white/30">sub-index</div>
+        </div>
+      </div>
 
-      {/* Concentration */}
-      <td className="py-3 px-2 text-right text-sm text-slate-700">
-        <span className="tabular-nums">{entry.concentration.toFixed(1)}</span>
-        <span className="ml-1 text-xs text-slate-400">
-          {unitLabel(entry.standardUnit)}
+      {/* Bar */}
+      <div className="mb-2 h-1.5 w-full rounded-full bg-white/8">
+        <div
+          className="h-full rounded-full transition-all duration-700"
+          style={{ width: `${barWidth}%`, backgroundColor: catInfo.colorHex }}
+        />
+      </div>
+
+      {/* Bottom row */}
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-white/40 tabular-nums">
+          {entry.concentration.toFixed(1)}{" "}
+          <span className="text-white/25">{unitLabel(entry.standardUnit)}</span>
         </span>
-      </td>
-
-      {/* Sub-index */}
-      <td className="py-3 px-2 text-right text-sm">
         <span
-          className="tabular-nums font-semibold"
-          style={{ color: catInfo.colorHex }}
-        >
-          {entry.subIndex}
-        </span>
-      </td>
-
-      {/* Category */}
-      <td className="py-3 pl-2 pr-4 text-right">
-        <span
-          className="inline-block rounded-full px-2 py-0.5 text-xs font-medium text-white"
-          style={{ backgroundColor: catInfo.colorHex }}
+          className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-white"
+          style={{ backgroundColor: catInfo.colorHex + "cc" }}
         >
           {entry.category}
         </span>
-      </td>
-    </tr>
+      </div>
+    </div>
   );
 }
 
 export default function PollutantBreakdown({ data }: PollutantBreakdownProps) {
-  // Extract the entries that are present, ordered by sub-index descending.
-  const entries = (
-    Object.values(data.subIndices) as SubIndexResult[]
-  ).sort((a, b) => b.subIndex - a.subIndex);
+  const entries = (Object.values(data.subIndices) as SubIndexResult[]).sort(
+    (a, b) => b.subIndex - a.subIndex
+  );
 
   if (entries.length === 0) {
     return (
-      <section aria-label="Pollutant breakdown">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-widest text-slate-500">
+      <section aria-label="Pollutant breakdown" className="rounded-2xl border border-white/8 bg-white/3 p-5">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/35 flex items-center gap-2">
+          <FlaskConical className="w-3.5 h-3.5" />
           Pollutant Sub-indices
         </h2>
-        <p className="text-sm text-slate-500">
-          No pollutant sub-indices could be computed for this station.{" "}
-          {data.message}
+        <p className="text-sm text-white/40">
+          No pollutant sub-indices could be computed for this station. {data.message}
         </p>
       </section>
     );
   }
 
   const dominantSet = new Set<PollutantCode>(data.dominantPollutants);
+  const maxSubIndex = entries[0]?.subIndex ?? 0;
 
   return (
     <section aria-label="Pollutant breakdown">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-widest text-slate-500">
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-white/35 flex items-center gap-2">
+        <FlaskConical className="w-3.5 h-3.5 text-indigo-400" />
         Pollutant Sub-indices
       </h2>
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50">
-              <th
-                scope="col"
-                className="py-2 pl-4 pr-2 text-xs font-semibold text-slate-500"
-              >
-                Pollutant
-              </th>
-              <th
-                scope="col"
-                className="py-2 px-2 text-right text-xs font-semibold text-slate-500"
-              >
-                Concentration
-              </th>
-              <th
-                scope="col"
-                className="py-2 px-2 text-right text-xs font-semibold text-slate-500"
-              >
-                Sub-index
-              </th>
-              <th
-                scope="col"
-                className="py-2 pl-2 pr-4 text-right text-xs font-semibold text-slate-500"
-              >
-                Category
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <PollutantRow
-                key={entry.pollutant}
-                entry={entry}
-                isDominant={dominantSet.has(entry.pollutant)}
-              />
-            ))}
-          </tbody>
-        </table>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {entries.map((entry) => (
+          <PollutantRow
+            key={entry.pollutant}
+            entry={entry}
+            isDominant={dominantSet.has(entry.pollutant)}
+            maxSubIndex={maxSubIndex}
+          />
+        ))}
       </div>
-      <p className="mt-2 text-xs text-slate-400">
-        {entries.length} pollutant{entries.length !== 1 ? "s" : ""} met CPCB
-        data-availability criteria · sub-index = max → overall AQI
+      <p className="mt-2 text-[10px] text-white/25">
+        {entries.length} pollutant{entries.length !== 1 ? "s" : ""} met CPCB data-availability
+        criteria · highest sub-index → overall AQI
       </p>
     </section>
   );

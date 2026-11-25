@@ -1,30 +1,25 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { Wind, Leaf, Shield, Zap, ChevronRight, AlertTriangle, Check, X } from 'lucide-react';
 import { loadConsent, saveConsent, clearConsent } from '@/lib/consent/storage';
 import { loadProfile } from '@/lib/household/storage';
 import { buildPlanRequestPayload, requestHouseholdPlan } from '@/lib/gemini/planClient';
 import type { GeminiPlanResponse } from '@/lib/gemini/schema';
 
 export default function HomePage() {
-  // Local consent state (from IndexedDB)
   const [consent, setConsent] = useState<boolean | null>(null);
-  // Tracks whether server-side consent session is established in this page session
   const [serverConsent, setServerConsent] = useState(false);
   const [showModal, setShowModal] = useState(false);
-
-  // Planning state
   const [loading, setLoading] = useState(false);
   const [planResult, setPlanResult] = useState<{ plan: GeminiPlanResponse; isFallback: boolean } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Load local consent on component mount
   useEffect(() => {
     (async () => {
       try {
         const loaded = await loadConsent();
         setConsent(loaded);
-        // Do not assume server side consent; will be set after successful registration
       } catch (e) {
         console.error('Failed to load consent:', e);
         setConsent(null);
@@ -32,7 +27,6 @@ export default function HomePage() {
     })();
   }, []);
 
-  // Execute planning request — requires server consent to already be confirmed
   const executePlanning = useCallback(async () => {
     if (loading) return;
     setLoading(true);
@@ -45,7 +39,6 @@ export default function HomePage() {
         setPlanResult({ plan: result.plan, isFallback: result.isFallback });
       } else {
         if (result.errorType === 'CONSENT_REQUIRED') {
-          // Server-side consent is no longer valid — reset state
           setServerConsent(false);
           setConsent(null);
         }
@@ -58,7 +51,6 @@ export default function HomePage() {
     }
   }, [loading]);
 
-  // Ask Gemini button handler – only enabled when server consent is confirmed
   const handleAskGemini = async () => {
     if (serverConsent) {
       await executePlanning();
@@ -67,170 +59,220 @@ export default function HomePage() {
     }
   };
 
-  // Allow consent – save locally then register server‑side consent (single execution)
   const handleAllow = async () => {
     try {
-      // Save locally first
       await saveConsent(true);
-      // Register server-side consent
-      const res = await fetch('/api/consent/register', {
-        method: 'POST',
-        credentials: 'include',
-      });
+      const res = await fetch('/api/consent/register', { method: 'POST', credentials: 'include' });
       if (res.ok) {
         setConsent(true);
         setServerConsent(true);
       } else {
-        // Registration failed – attempt to clear local consent
-        try {
-          await clearConsent();
-        } catch (e) {
-          console.error('Failed to clear local consent after registration error:', e);
-        }
+        try { await clearConsent(); } catch {}
         setConsent(null);
         setServerConsent(false);
-        setErrorMessage('Consent registration failed. Your consent has not been saved.');
-        console.error('Consent registration failed with status', res.status);
+        setErrorMessage('Consent registration failed. Please try again.');
         return;
       }
-    } catch (e) {
-      console.error('Error during consent registration:', e);
-      try {
-        await clearConsent();
-      } catch (e2) {
-        console.error('Failed to clear local consent after exception:', e2);
-      }
+    } catch {
+      try { await clearConsent(); } catch {}
       setConsent(null);
       setServerConsent(false);
-      setErrorMessage('Consent registration failed due to a network or unexpected error.');
+      setErrorMessage('Consent registration failed due to a network error.');
       return;
     } finally {
       setShowModal(false);
     }
-    // Consent registration succeeded — immediately request planning
     await executePlanning();
   };
 
-  // Revoke consent – clear locally and request server revocation (single execution)
   const handleRevoke = async () => {
-    // Immediately disable server‑side consent in UI
     setServerConsent(false);
     setConsent(null);
-    // Clear any active plan results
     setPlanResult(null);
     setErrorMessage(null);
-    // Attempt to clear IndexedDB consent (best‑effort)
+    try { await clearConsent(); } catch {}
     try {
-      await clearConsent();
-    } catch (e) {
-      console.error('Failed to clear local consent during revocation:', e);
-    }
-    // Attempt server‑side revocation
-    try {
-      const res = await fetch('/api/consent/revoke', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        console.warn('Server consent revocation failed with status', res.status);
-        setErrorMessage('Server revocation failed; your consent may still be active on the server.');
-      }
-    } catch (e) {
-      console.error('Error during consent revocation request:', e);
-      setErrorMessage('Server revocation request failed; your consent may still be active on the server.');
+      const res = await fetch('/api/consent/revoke', { method: 'POST', credentials: 'include' });
+      if (!res.ok) setErrorMessage('Server revocation failed; consent may still be active on the server.');
+    } catch {
+      setErrorMessage('Server revocation request failed.');
     }
   };
 
   const confidenceBadgeClass = (confidence: string) => {
-    if (confidence === 'high') return 'bg-emerald-100 text-emerald-800';
-    if (confidence === 'medium') return 'bg-yellow-100 text-yellow-800';
-    return 'bg-slate-100 text-slate-600';
+    if (confidence === 'high') return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+    if (confidence === 'medium') return 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
+    return 'bg-slate-500/20 text-slate-300 border border-slate-500/30';
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-6 text-center">
-      <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          Milestone 0: Foundation &amp; CPCB Engine Active
-        </div>
-        <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">VAYURA</h1>
-        <div className="mt-3">
-          <Link
-            href="/dashboard"
-            className="inline-block rounded-full bg-indigo-50 px-4 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            View Air Quality Dashboard →
-          </Link>
-        </div>
-        <p className="mt-2 text-base text-slate-600">
-          Everyday Air Intelligence — Deterministic Indian CPCB AQI Calculations
-        </p>
+    <main className="min-h-screen bg-[#060d1f] text-white overflow-x-hidden">
+      {/* Atmospheric gradient background */}
+      <div className="fixed inset-0 pointer-events-none">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#060d1f] via-[#0d1a3a] to-[#060d1f]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl" />
+        <div className="absolute top-1/3 right-1/4 w-80 h-80 bg-cyan-500/8 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 left-1/3 w-72 h-72 bg-violet-600/8 rounded-full blur-3xl" />
+        <div
+          className="absolute inset-0 opacity-[0.03]"
+          style={{
+            backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px)',
+            backgroundSize: '32px 32px',
+          }}
+        />
+      </div>
 
-        {/* Error banner */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-4 rounded border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700"
-          >
-            {errorMessage}
+      <div className="relative z-10 flex flex-col min-h-screen">
+        {/* Nav */}
+        <nav className="flex items-center justify-between px-6 py-5 max-w-6xl mx-auto w-full">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+              <Wind className="w-4 h-4 text-white" strokeWidth={2.5} />
+            </div>
+            <span className="text-lg font-bold tracking-tight">VAYURA</span>
           </div>
-        )}
+          <div className="flex items-center gap-3">
+            {consent && (
+              <span className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Data consent active
+              </span>
+            )}
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 px-4 py-1.5 text-sm font-medium text-white/90 transition-all duration-200"
+            >
+              Dashboard
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </nav>
 
-        {/* Ask Gemini entry point */}
-        <button
-          onClick={handleAskGemini}
-          disabled={loading}
-          aria-busy={loading}
-          className="mt-6 rounded bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {loading ? 'Generating recommendations…' : 'Ask Gemini'}
-        </button>
+        {/* Hero */}
+        <section className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center max-w-4xl mx-auto w-full">
+          {/* Badge */}
+          <div className="inline-flex items-center gap-2 rounded-full bg-indigo-500/15 border border-indigo-500/25 px-4 py-1.5 text-sm font-medium text-indigo-300 mb-8 animate-fade-slide-up">
+            <Leaf className="w-3.5 h-3.5" />
+            Everyday Air Intelligence · CPCB NAQI Engine
+          </div>
 
-        {/* Planning results */}
-        {planResult && (
-          <section aria-label="Household recommendations" className="mt-6 text-left">
-            <div className="mb-2 flex items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-800">Recommendations</h2>
-              {planResult.isFallback && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                  Deterministic fallback
-                </span>
+          {/* Title */}
+          <h1 className="text-6xl sm:text-7xl font-black tracking-tight mb-4 animate-fade-slide-up" style={{ animationDelay: '0.05s' }}>
+            <span className="bg-gradient-to-r from-white via-indigo-200 to-cyan-300 bg-clip-text text-transparent">
+              Breathe with
+            </span>
+            <br />
+            <span className="bg-gradient-to-r from-cyan-300 via-indigo-300 to-violet-300 bg-clip-text text-transparent">
+              clarity.
+            </span>
+          </h1>
+
+          <p className="text-lg text-white/50 max-w-xl mb-10 leading-relaxed animate-fade-slide-up" style={{ animationDelay: '0.1s' }}>
+            Real-time Indian CPCB AQI from ground station observations — no estimates, no guesswork.
+            Household-aware recommendations powered by Gemini AI.
+          </p>
+
+          {/* CTA buttons */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 mb-12 animate-fade-slide-up" style={{ animationDelay: '0.15s' }}>
+            <Link
+              href="/dashboard"
+              className="group flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all duration-200 hover:shadow-indigo-500/40 hover:scale-[1.02]"
+            >
+              <Wind className="w-4 h-4" />
+              View Live Dashboard
+              <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </Link>
+            <button
+              onClick={handleAskGemini}
+              disabled={loading}
+              className="flex items-center gap-2 rounded-full bg-white/8 hover:bg-white/12 border border-white/12 px-6 py-3 text-sm font-semibold text-white/90 transition-all duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed animate-pulse-glow"
+            >
+              <Zap className="w-4 h-4 text-amber-400" />
+              {loading ? 'Generating insights…' : 'Ask Gemini AI'}
+            </button>
+          </div>
+
+          {/* Error banner */}
+          {errorMessage && (
+            <div className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-300 mb-6 max-w-md text-left animate-fade-slide-up">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Feature pills */}
+          <div className="flex flex-wrap justify-center gap-2 mb-12 animate-fade-slide-up" style={{ animationDelay: '0.2s' }}>
+            {[
+              { icon: Shield, text: 'Official CPCB breakpoints' },
+              { icon: Leaf, text: 'PM2.5 · PM10 · NO₂ · SO₂ · O₃ · CO' },
+              { icon: Zap, text: '48-hour model forecast' },
+            ].map(({ icon: Icon, text }) => (
+              <span key={text} className="flex items-center gap-1.5 text-xs text-white/40 bg-white/4 border border-white/8 rounded-full px-3 py-1.5">
+                <Icon className="w-3 h-3 text-indigo-400" />
+                {text}
+              </span>
+            ))}
+          </div>
+
+          {/* Plan results */}
+          {planResult && (
+            <div className="w-full max-w-lg glass rounded-2xl p-5 text-left animate-fade-slide-up">
+              <div className="flex items-center gap-2 mb-4">
+                <Zap className="w-4 h-4 text-amber-400" />
+                <h2 className="text-sm font-semibold text-white/90">Gemini Recommendations</h2>
+                {planResult.isFallback && (
+                  <span className="ml-auto text-[10px] text-white/40 bg-white/6 border border-white/10 rounded-full px-2 py-0.5">
+                    Deterministic fallback
+                  </span>
+                )}
+              </div>
+              <ul className="space-y-2.5">
+                {planResult.plan.recommendations.map((rec, i) => (
+                  <li key={i} className="rounded-xl bg-white/5 border border-white/8 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-medium text-white/90">{rec.action}</span>
+                      <span className={`text-[10px] font-semibold rounded-full px-2 py-0.5 shrink-0 ${confidenceBadgeClass(rec.confidence)}`}>
+                        {rec.confidence}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-white/50">{rec.description}</p>
+                  </li>
+                ))}
+              </ul>
+              {planResult.plan.notes && (
+                <p className="mt-3 text-xs text-white/35 italic">{planResult.plan.notes}</p>
               )}
             </div>
-            <ul className="space-y-3">
-              {planResult.plan.recommendations.map((rec, i) => (
-                <li key={i} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-800">{rec.action}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${confidenceBadgeClass(rec.confidence)}`}
-                    >
-                      {rec.confidence}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600">{rec.description}</p>
-                </li>
-              ))}
-            </ul>
-            {planResult.plan.notes && (
-              <p className="mt-3 text-xs text-slate-500 italic">{planResult.plan.notes}</p>
-            )}
-          </section>
-        )}
-
-        {/* Privacy & Consent panel */}
-        <div className="mt-4 text-sm text-slate-700">
-          <p>Consent granted: {consent ? 'Yes' : 'No'}</p>
-          {consent && (
-            <button
-              onClick={handleRevoke}
-              className="mt-2 rounded bg-gray-500 px-3 py-1 text-white hover:bg-gray-600"
-            >
-              Revoke consent
-            </button>
           )}
-        </div>
+
+          {/* Consent status */}
+          {consent !== null && (
+            <div className="flex items-center gap-2 mt-4 text-xs text-white/35 animate-fade-slide-up" style={{ animationDelay: '0.25s' }}>
+              {consent ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Data consent granted</span>
+                  <button
+                    onClick={handleRevoke}
+                    className="ml-2 text-white/25 hover:text-white/50 underline transition-colors"
+                  >
+                    Revoke
+                  </button>
+                </>
+              ) : (
+                <>
+                  <X className="w-3.5 h-3.5 text-white/30" />
+                  <span>No consent granted — Gemini will use deterministic fallback</span>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Footer */}
+        <footer className="text-center py-6 text-xs text-white/20 border-t border-white/5">
+          Vayura · CPCB NAQI Engine · Open-Meteo CAMS Forecast · CC BY 4.0
+        </footer>
       </div>
 
       {/* Consent modal */}
@@ -239,23 +281,33 @@ export default function HomePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="consent-modal-title"
-          className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
-          <div className="rounded bg-white p-6 shadow-lg max-w-sm w-full">
-            <h2 id="consent-modal-title" className="mb-4 text-lg font-semibold">Privacy &amp; Consent</h2>
-            <p className="mb-4 text-sm text-slate-700">
-              The Gemini service may receive your household context (ventilation schedule, indoor plants, air purifier) to provide personalized air quality insights. Do you allow this data to be sent?
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowModal(false)} />
+          <div className="relative glass-dark rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-fade-slide-up">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/20 flex items-center justify-center">
+                <Shield className="w-4.5 h-4.5 text-indigo-400" />
+              </div>
+              <div>
+                <h2 id="consent-modal-title" className="text-base font-semibold text-white">Privacy & Consent</h2>
+                <p className="text-xs text-white/40">Required for personalised AI insights</p>
+              </div>
+            </div>
+            <p className="text-sm text-white/60 mb-6 leading-relaxed">
+              To generate personalised air quality recommendations, Gemini will receive your household context
+              (ventilation schedule, indoor plants, air purifier settings). Do you allow this?
             </p>
-            <div className="flex justify-end space-x-2">
+            <div className="flex gap-2">
               <button
                 onClick={handleAllow}
-                className="rounded bg-green-600 px-3 py-1 text-white hover:bg-green-700"
+                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
               >
-                Allow and continue
+                Allow & continue
               </button>
               <button
                 onClick={() => setShowModal(false)}
-                className="rounded bg-gray-300 px-3 py-1 text-gray-800 hover:bg-gray-400"
+                className="flex-1 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 px-4 py-2.5 text-sm font-medium text-white/70 transition-colors"
               >
                 Not now
               </button>

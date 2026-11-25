@@ -26,7 +26,7 @@ export class GeminiError extends Error {
 }
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 20000;
 
 /**
  * Sends a prompt to the Google Gemini generateContent API and returns the textual response.

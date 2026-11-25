@@ -25,7 +25,7 @@ import {
 import { calculateHaversineDistanceKm } from "../data/geo";
 
 const OPENAQ_BASE_URL = "https://api.openaq.org/v3";
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 20000;
 
 export interface OpenAQLocationResult {
   id: number;

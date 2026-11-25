@@ -23,7 +23,7 @@ import {
 } from "../data/types";
 
 const OPEN_METEO_AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 20000;
 
 export interface OpenMeteoHourlyResponse {
   latitude: number;
