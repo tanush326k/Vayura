@@ -4,21 +4,23 @@
  * VAYURA — Air Quality Intelligence Platform
  * src/app/dashboard/page.tsx
  *
- * Milestone 2 Steps 1–2 — Dashboard Core: AQI Hero Card + Station Selection
- * + Pollutant Sub-index Breakdown.
- * No charts, forecasts, maps, or additional features.
+ * Milestone 2 Steps 1–4 — Dashboard Core: AQI Hero Card + Station Selection
+ * + Pollutant Sub-index Breakdown + AQI Scale + Forecast Chart.
  */
 
 import { useCallback, useState } from 'react';
 import AQIHeroCard from '@/components/AQIHeroCard';
 import AQIScale from '@/components/AQIScale';
+import ForecastSection from '@/components/ForecastSection';
 import PollutantBreakdown from '@/components/PollutantBreakdown';
 import StationSelector from '@/components/StationSelector';
 import { useAirQuality } from '@/lib/aqi/useAirQuality';
+import { useForecast, type ForecastCoords } from '@/lib/aqi/useForecast';
 import Link from 'next/link';
 
 export default function DashboardPage() {
   const [stationId, setStationId] = useState<string | null>(null);
+  const [forecastCoords, setForecastCoords] = useState<ForecastCoords | null>(null);
 
   // Stable callback — StationSelector uses a ref internally, but we memo here
   // so the prop identity doesn't change on re-renders caused by AQI state updates.
@@ -26,7 +28,14 @@ export default function DashboardPage() {
     setStationId(id);
   }, []);
 
+  // Called once by StationSelector when geolocation coordinates become available.
+  // These coordinates drive the forecast fetch independently of station selection.
+  const handleCoordinatesReady = useCallback((lat: number, lon: number) => {
+    setForecastCoords({ lat, lon });
+  }, []);
+
   const { data, loading, error } = useAirQuality(stationId);
+  const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast(forecastCoords);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8">
@@ -49,7 +58,10 @@ export default function DashboardPage() {
 
         {/* Station selector */}
         <section aria-label="Station selection">
-          <StationSelector onSelect={handleStationSelect} />
+          <StationSelector
+            onSelect={handleStationSelect}
+            onCoordinatesReady={handleCoordinatesReady}
+          />
         </section>
 
         {/* AQI hero */}
@@ -69,6 +81,15 @@ export default function DashboardPage() {
           <section aria-label="Pollutant sub-index breakdown">
             <PollutantBreakdown data={data} />
           </section>
+        )}
+
+        {/* 48-hour forecast — shown once coordinates are available */}
+        {forecastCoords && (
+          <ForecastSection
+            loading={forecastLoading}
+            error={forecastError}
+            data={forecastData}
+          />
         )}
       </div>
     </main>

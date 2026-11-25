@@ -20,6 +20,11 @@ import type { StationMetadata } from '@/lib/data/types';
 interface StationSelectorProps {
   /** Called with the selected station id whenever the selection changes. */
   onSelect: (stationId: string) => void;
+  /**
+   * Optional. Called once when geolocation coordinates become available.
+   * Used by the dashboard to initiate the nearby forecast fetch.
+   */
+  onCoordinatesReady?: (lat: number, lon: number) => void;
 }
 
 type GeoState =
@@ -28,7 +33,7 @@ type GeoState =
   | { phase: 'denied'; message: string }
   | { phase: 'ready'; lat: number; lon: number };
 
-export default function StationSelector({ onSelect }: StationSelectorProps) {
+export default function StationSelector({ onSelect, onCoordinatesReady }: StationSelectorProps) {
   const [geoState, setGeoState] = useState<GeoState>({ phase: 'idle' });
   const [stations, setStations] = useState<StationMetadata[]>([]);
   const [stationsLoading, setStationsLoading] = useState(false);
@@ -40,6 +45,11 @@ export default function StationSelector({ onSelect }: StationSelectorProps) {
   const onSelectRef = useRef(onSelect);
   useEffect(() => {
     onSelectRef.current = onSelect;
+  });
+
+  const onCoordinatesReadyRef = useRef(onCoordinatesReady);
+  useEffect(() => {
+    onCoordinatesReadyRef.current = onCoordinatesReady;
   });
 
   const requestGeolocation = useCallback(() => {
@@ -58,6 +68,7 @@ export default function StationSelector({ onSelect }: StationSelectorProps) {
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
         });
+        onCoordinatesReadyRef.current?.(pos.coords.latitude, pos.coords.longitude);
       },
       (err) => {
         setGeoState({
