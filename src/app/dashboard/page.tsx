@@ -11,6 +11,7 @@
 
 import { useCallback, useState } from 'react';
 import AQIHeroCard from '@/components/AQIHeroCard';
+import AQIScale from '@/components/AQIScale';
 import PollutantBreakdown from '@/components/PollutantBreakdown';
 import StationSelector from '@/components/StationSelector';
 import { useAirQuality } from '@/lib/aqi/useAirQuality';
@@ -55,6 +56,13 @@ export default function DashboardPage() {
         <section aria-label="Current air quality index">
           <AQIHeroCard data={data} loading={loading} error={error} />
         </section>
+
+        {/* AQI scale — shown when AQI is successfully computed */}
+        {data && data.status === 'SUCCESS' && data.aqi !== null && (
+          <section aria-label="CPCB NAQI scale position">
+            <AQIScale data={data} />
+          </section>
+        )}
 
         {/* Pollutant breakdown — rendered only when sub-index data is available */}
         {data && Object.keys(data.subIndices).length > 0 && (
