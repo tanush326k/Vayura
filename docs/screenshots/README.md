@@ -1,21 +1,19 @@
-# Vayura Screenshot Gallery Staging
+# Vayura Live Screenshot Gallery
 
-This directory is organized to store **genuine screenshots** captured from the live deployed Vayura application (`https://vayura-46fd.onrender.com/`).
+Genuine screenshots captured from the deployed Vayura application at [`https://vayura-46fd.onrender.com/`](https://vayura-46fd.onrender.com/) and optimized cleanly to `1440px` desktop (`626px` mobile) PNG assets.
 
-## Capture Status
+## Captured Files
 
-- **Current status:** Blocked during repository showcase preparation because Chrome remote debugging (`DevToolsActivePort`) was unavailable in the agent runtime environment.
-- **Policy:** No fabricated mockups, synthetic renders, or placeholder image files are checked in here.
+| Filename | Route | Viewport | Coverage |
+|---|---|---|---|
+| [`01-observatory-hero.png`](01-observatory-hero.png) | `/` | Desktop (`1440×651`) | Observatory hero and Live Atmospheric Model Preview for New Delhi |
+| [`02-dashboard-aqi-weather.png`](02-dashboard-aqi-weather.png) | `/dashboard` | Desktop (`1440×651`) | Active Monitoring Region selector and CPCB-scale AQI Hero Card (`302 Very Poor`) |
+| [`03-trend-and-pollutants.png`](03-trend-and-pollutants.png) | `/dashboard` | Desktop (`1440×651`) | Past 24-hour PM2.5 trajectory and pollutant species sub-index breakdown |
+| [`03-forecast-trend.png`](03-forecast-trend.png) | `/dashboard` | Desktop (`1440×651`) | 48-hour forward PM2.5 outlook chart, 3-hour window cards, and Household Studio header |
+| [`05-gemini-assistant.png`](05-gemini-assistant.png) | `/assistant` | Desktop (`1440×753`) | Streaming Gemini answer (`gemini-3-flash-preview`) grounded in live city telemetry |
+| [`06-knowledge-centre.png`](06-knowledge-centre.png) | `/knowledge` | Desktop (`1440×753`) | Environmental Knowledge Centre (`28 Guides`, Essential India Briefings, 5 categories) |
+| [`07-dashboard-mobile.png`](07-dashboard-mobile.png) | `/dashboard` | Mobile (`626×942`) | Responsive mobile navigation, city switcher, and CPCB AQI card |
 
-## Planned Screenshot Slots
+## Known Live Capture Gap
 
-When capturing screenshots from `https://vayura-46fd.onrender.com/` at clean desktop resolution (`1440x900`), save optimized `.png` or `.webp` files using these filenames before adding the image grid to the root [`README.md`](../../README.md):
-
-| Filename | Route | Intended Coverage |
-|---|---|---|
-| `01-observatory-hero.png` | `/` | Observatory homepage hero and live Indian city card showcase |
-| `02-dashboard-aqi-weather.png` | `/dashboard` | CPCB-scale AQI hero card, pollutant breakdown, and boundary-layer atmospheric context |
-| `03-forecast-trend.png` | `/dashboard` | 24-hour trajectory chart and 48-hour forecast window |
-| `04-household-planner.png` | `/dashboard` | Consent-aware Household Protection Studio and action checklist |
-| `05-gemini-assistant.png` | `/assistant` | Streaming Gemini Environmental Companion with context controls |
-| `06-knowledge-centre.png` | `/knowledge` | 28-guide Environmental Knowledge Centre across 5 categories |
+- **Household Plan Output (`04-household-planner.png` omitted):** The Household Protection Studio profiler rendered cleanly, but clicking **Allow & Generate** on `https://vayura-46fd.onrender.com/` returned `"Could not verify privacy session. Please refresh and try again."` No plan-result screenshot was committed so no error-banner screenshot appears in the public gallery.

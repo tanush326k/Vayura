@@ -13,14 +13,47 @@ Vayura is an India-first **GenAI Environmental Intelligence Platform** that unit
 
 **Live Deployment:** [https://vayura-46fd.onrender.com/](https://vayura-46fd.onrender.com/) *(Render free-tier instances may take 20–50 seconds to wake from cold start on the first request.)*
 
-> **Screenshot Capture Status:** Live browser screenshot capture could not be completed automatically during this documentation release because Chrome remote debugging (`DevToolsActivePort`) was unavailable in the runtime environment. Rather than fabricating mockups or synthetic renders, the gallery directory at [`docs/screenshots/`](docs/screenshots/README.md) is staged and ready for genuine captures of the deployed interface:
->
-> - **Observatory Homepage (`/`)** — Live city showcase and atmospheric palette (`01-observatory-hero.png`)
-> - **Air Intelligence Dashboard (`/dashboard`)** — CPCB-scale AQI card, 6 pollutants, and atmospheric dispersion context (`02-dashboard-aqi-weather.png`)
-> - **Trends & Forecast (`/dashboard`)** — 24-hour pollutant trajectory and 48-hour outlook (`03-forecast-trend.png`)
-> - **Household Protection Studio (`/dashboard`)** — Consent-gated household protocol planner and checklist (`04-household-planner.png`)
-> - **Gemini Environmental Companion (`/assistant`)** — Streaming SSE assistant with grounding and context toggles (`05-gemini-assistant.png`)
-> - **Environmental Knowledge Centre (`/knowledge`)** — 28 Indian environmental guides across 5 categories (`06-knowledge-centre.png`)
+<p align="center">
+  <img src="docs/screenshots/01-observatory-hero.png" alt="Vayura Observatory Homepage — Live New Delhi CAMS Atmospheric Preview" width="100%" />
+</p>
+<p align="center">
+  <sub><strong>Observatory Homepage (<code>/</code>)</strong> — Midnight-pine editorial hero paired with the live Copernicus CAMS atmospheric preview for New Delhi (Model AQI 302 Very Poor, 20.6°C, 57% RH, 40 m mixing layer).</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/02-dashboard-aqi-weather.png" alt="Vayura Air Intelligence Dashboard Top Fold" width="100%" />
+      <p><strong>Air Intelligence Observatory (<code>/dashboard</code>)</strong><br /><sub>Location switcher, CPCB-scale assessment (302 Very Poor, PM2.5 primary driver), US EPA &amp; European AQI context, UV index, and surface dust.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/03-trend-and-pollutants.png" alt="Vayura 24-Hour Trajectory and Pollutant Breakdown" width="100%" />
+      <p><strong>24-Hour Trajectory &amp; Pollutant Species</strong><br /><sub>Trailing 24-hour PM2.5 model curve with summary delta metrics and per-pollutant sub-index contributions (<code>PM2.5</code>, <code>O₃</code>, <code>PM10</code>).</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/03-forecast-trend.png" alt="Vayura 48-Hour Forward Outlook and Household Studio Entry" width="100%" />
+      <p><strong>48-Hour Forward Outlook</strong><br /><sub>Hourly PM2.5 projection plotted against CPCB thresholds alongside interactive 3-hour window snapshots and the Household Protection Studio.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/05-gemini-assistant.png" alt="Vayura Gemini Environmental Companion Streaming Response" width="100%" />
+      <p><strong>Gemini Environmental Companion (<code>/assistant</code>)</strong><br /><sub>Streaming <code>gemini-3-flash-preview</code> response explaining winter temperature inversions while grounded in live New Delhi telemetry.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/06-knowledge-centre.png" alt="Vayura Environmental Knowledge Centre" width="100%" />
+      <p><strong>Environmental Knowledge Centre (<code>/knowledge</code>)</strong><br /><sub>28 India-focused briefings spanning air pollution, atmospheric physics, weather systems, environmental statutes, and protective action.</sub></p>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/screenshots/07-dashboard-mobile.png" alt="Vayura Mobile Observatory View" width="240" />
+      <p align="left"><strong>Mobile Observatory (<code>390×844</code>)</strong><br /><sub>Responsive single-column layout preserving city selection and CPCB AQI diagnostics on mobile viewports.</sub></p>
+    </td>
+  </tr>
+</table>
+
+> **Capture Scope Note:** All images above are unmodified captures from `https://vayura-46fd.onrender.com/`. On the live Render instance, submitting **Generate Gemini Plan** inside the Household Protection Studio returned `"Could not verify privacy session. Please refresh and try again."`, so generated household plan output was excluded from this gallery rather than displaying a session-error state.
 
 ---
 
