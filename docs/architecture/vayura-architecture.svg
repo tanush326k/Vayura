@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-labelledby="title desc">
+  <title id="title">Vayura Environmental Intelligence Architecture</title>
+  <desc id="desc">System architecture showing Open-Meteo environmental ingestion, Next.js server intelligence, CPCB AQI engine, privacy and consent controls, Google Gemini personalization, client observatory UI, and household actions.</desc>
+
+  <defs>
+    <linearGradient id="bgCanvas" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060E0B"/>
+      <stop offset="52%" stop-color="#0A1914"/>
+      <stop offset="100%" stop-color="#0D221B"/>
+    </linearGradient>
+
+    <radialGradient id="topGlow" cx="50%" cy="0%" r="70%">
+      <stop offset="0%" stop-color="#146E5A" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#060E0B" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="panelFill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#10241E" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0A1713" stop-opacity="0.98"/>
+    </linearGradient>
+
+    <linearGradient id="cardDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#132B23"/>
+      <stop offset="100%" stop-color="#0D1E18"/>
+    </linearGradient>
+
+    <linearGradient id="tealAccentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#146E5A"/>
+      <stop offset="50%" stop-color="#7CE0C3"/>
+      <stop offset="100%" stop-color="#146E5A"/>
+    </linearGradient>
+
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#7CE0C3"/>
+    </marker>
+
+    <marker id="arrowWarm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#E6C280"/>
+    </marker>
+
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#5D8779"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="0" y="0" width="1200" height="760" rx="20" fill="url(#bgCanvas)"/>
+  <rect x="0" y="0" width="1200" height="760" rx="20" fill="url(#topGlow)"/>
+  <rect x="1" y="1" width="1198" height="758" rx="19" fill="none" stroke="#1E3D33" stroke-width="1.5"/>
+
+  <!-- Subtle Observatory Grid Lines -->
+  <g stroke="#142C24" stroke-width="1" opacity="0.45">
+    <line x1="40" y1="158" x2="1160" y2="158"/>
+    <line x1="40" y1="646" x2="1160" y2="646"/>
+  </g>
+
+  <!-- Header Band -->
+  <text x="48" y="50" fill="#7CE0C3" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="2.4">SYSTEM ARCHITECTURE  //  EVERYDAY AIR INTELLIGENCE</text>
+  <text x="48" y="80" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="24" font-weight="700">Vayura Intelligence Pipeline</text>
+  <rect x="920" y="42" width="232" height="32" rx="16" fill="#0F261F" stroke="#245345" stroke-width="1"/>
+  <circle cx="940" cy="58" r="4" fill="#7CE0C3"/>
+  <text x="954" y="62" fill="#C9DDD5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Next.js 16 · Node.js · Server-Only Keys</text>
+
+  <!-- Top Conceptual Flow Strip -->
+  <g transform="translate(48, 102)">
+    <rect x="0" y="0" width="198" height="38" rx="8" fill="#0E221C" stroke="#264E41" stroke-width="1"/>
+    <text x="99" y="23" text-anchor="middle" fill="#E6EFEA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Environmental Data + Weather</text>
+
+    <line x1="204" y1="19" x2="230" y2="19" stroke="#7CE0C3" stroke-width="1.5" marker-end="url(#arrowTeal)"/>
+
+    <rect x="236" y="0" width="204" height="38" rx="8" fill="#122C24" stroke="#2F6A58" stroke-width="1"/>
+    <text x="338" y="23" text-anchor="middle" fill="#7CE0C3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Vayura Intelligence Layer</text>
+
+    <line x1="446" y1="19" x2="472" y2="19" stroke="#7CE0C3" stroke-width="1.5" marker-end="url(#arrowTeal)"/>
+
+    <rect x="478" y="0" width="196" height="38" rx="8" fill="#0E221C" stroke="#264E41" stroke-width="1"/>
+    <text x="576" y="23" text-anchor="middle" fill="#E6EFEA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Environmental Insights</text>
+
+    <line x1="680" y1="19" x2="706" y2="19" stroke="#E6C280" stroke-width="1.5" marker-end="url(#arrowWarm)"/>
+
+    <rect x="712" y="0" width="204" height="38" rx="8" fill="#162822" stroke="#5A4B2E" stroke-width="1"/>
+    <text x="814" y="23" text-anchor="middle" fill="#F2D7A0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Gemini AI Personalization</text>
+
+    <line x1="922" y1="19" x2="948" y2="19" stroke="#7CE0C3" stroke-width="1.5" marker-end="url(#arrowTeal)"/>
+
+    <rect x="954" y="0" width="150" height="38" rx="8" fill="#133329" stroke="#397D67" stroke-width="1"/>
+    <text x="1029" y="23" text-anchor="middle" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Household Actions</text>
+  </g>
+
+  <!-- COLUMN 1: UPSTREAM ENVIRONMENTAL & AI PROVIDERS -->
+  <g transform="translate(48, 178)">
+    <rect x="0" y="0" width="308" height="448" rx="14" fill="url(#panelFill)" stroke="#1E3E33" stroke-width="1.2"/>
+    <rect x="0" y="0" width="308" height="4" rx="2" fill="url(#tealAccentBar)"/>
+    <text x="20" y="30" fill="#7CE0C3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.6">01  //  EXTERNAL DATA &amp; AI</text>
+    <text x="20" y="52" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="700">Upstream Providers</text>
+
+    <!-- Open-Meteo Air Quality -->
+    <rect x="18" y="72" width="272" height="90" rx="10" fill="url(#cardDark)" stroke="#254C3F" stroke-width="1"/>
+    <text x="32" y="95" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Open-Meteo CAMS Air Quality</text>
+    <text x="32" y="115" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">PM2.5, PM10, NO2, SO2, CO, O3, UV, Dust</text>
+    <rect x="32" y="128" width="94" height="20" rx="5" fill="#0B1E18" stroke="#2D6654" stroke-width="1"/>
+    <text x="79" y="142" text-anchor="middle" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10">ESTIMATED</text>
+    <rect x="134" y="128" width="84" height="20" rx="5" fill="#0B1E18" stroke="#2D6654" stroke-width="1"/>
+    <text x="176" y="142" text-anchor="middle" fill="#A5D6C7" font-family="ui-monospace, Menlo, monospace" font-size="10">FORECAST</text>
+
+    <!-- Open-Meteo Weather & Geocode -->
+    <rect x="18" y="176" width="272" height="86" rx="10" fill="url(#cardDark)" stroke="#254C3F" stroke-width="1"/>
+    <text x="32" y="199" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Open-Meteo Weather &amp; Geocode</text>
+    <text x="32" y="219" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">Temp, Wind, Humidity, Visibility, WMO Code</text>
+    <text x="32" y="237" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Boundary-Layer Height · Place Search</text>
+
+    <!-- Optional data.gov.in -->
+    <rect x="18" y="276" width="272" height="58" rx="10" fill="#0C1C17" stroke="#203D33" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="32" y="299" fill="#C9D9D2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12.5" font-weight="600">Optional data.gov.in Adapter</text>
+    <text x="32" y="318" fill="#7FA195" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Active only when DATA_GOV_IN_* configured</text>
+
+    <!-- Google Gemini API -->
+    <rect x="18" y="348" width="272" height="82" rx="10" fill="#17241F" stroke="#5A4B2E" stroke-width="1"/>
+    <text x="32" y="371" fill="#F2D7A0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Google Gemini REST API (v1beta)</text>
+    <text x="32" y="391" fill="#CFC4AE" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">SSE Streaming + Structured JSON Output</text>
+    <text x="32" y="411" fill="#D4AE6A" font-family="ui-monospace, Menlo, monospace" font-size="10">Server-only GEMINI_API_KEY · Model Cascade</text>
+  </g>
+
+  <!-- COLUMN 2: SERVER INTELLIGENCE & SECURITY BOUNDARY -->
+  <g transform="translate(396, 178)">
+    <rect x="0" y="0" width="408" height="448" rx="14" fill="url(#panelFill)" stroke="#295A49" stroke-width="1.4"/>
+    <rect x="0" y="0" width="408" height="4" rx="2" fill="url(#tealAccentBar)"/>
+    <text x="20" y="30" fill="#7CE0C3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.6">02  //  SERVER CORE (SRC/APP/API &amp; SRC/LIB)</text>
+    <text x="20" y="52" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="700">Vayura Intelligence &amp; Guardrails</text>
+
+    <!-- Telemetry Routes + Cache -->
+    <rect x="18" y="72" width="372" height="106" rx="10" fill="url(#cardDark)" stroke="#2A5849" stroke-width="1"/>
+    <text x="32" y="95" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Deterministic Telemetry &amp; CPCB Engine</text>
+    <text x="32" y="115" fill="#9BB6AC" font-family="ui-monospace, Menlo, monospace" font-size="10.5">GET /api/air-quality · /weather · /forecast · /geocode</text>
+    <text x="32" y="135" fill="#C9DDD5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">Unit Conversion (CO µg/m3 -&gt; mg/m3) · CPCB Breakpoints</text>
+    <text x="32" y="155" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10.5">In-Memory TTL Cache (cache-manager.ts) · IPv4 DNS</text>
+
+    <!-- Security & Privacy Gate -->
+    <rect x="18" y="192" width="372" height="114" rx="10" fill="#0F211B" stroke="#2D6250" stroke-width="1"/>
+    <text x="32" y="215" fill="#7CE0C3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Privacy, Consent &amp; Request Security</text>
+    <text x="32" y="236" fill="#C9DDD5" font-family="ui-monospace, Menlo, monospace" font-size="10.5">POST /api/consent/register &amp; /api/consent/revoke</text>
+    <text x="32" y="256" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">HMAC-SHA256 HttpOnly SameSite=Strict Cookie (30d TTL)</text>
+    <text x="32" y="276" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">Origin Allowlist (APP_ORIGIN / RENDER_EXTERNAL_URL)</text>
+    <text x="32" y="295" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10">Zod .strict() Schemas · Sliding-Window IP Rate Limit (5/min)</text>
+
+    <!-- AI Orchestration + Fallback -->
+    <rect x="18" y="320" width="372" height="110" rx="10" fill="#16251F" stroke="#5A4B2E" stroke-width="1"/>
+    <text x="32" y="343" fill="#F2D7A0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">GenAI Orchestration &amp; Resilience</text>
+    <text x="32" y="364" fill="#EFE4CE" font-family="ui-monospace, Menlo, monospace" font-size="10.5">POST /api/gemini/ask (SSE) · POST /api/gemini/plan</text>
+    <text x="32" y="384" fill="#C8BEB0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">Epistemic Rules: Never computes AQI or fakes sensors</text>
+    <text x="32" y="405" fill="#D4AE6A" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Deterministic Fallback (fallback.ts) on Missing Key / Busy</text>
+  </g>
+
+  <!-- COLUMN 3: CLIENT OBSERVATORY & HOUSEHOLD EXPERIENCE -->
+  <g transform="translate(844, 178)">
+    <rect x="0" y="0" width="308" height="448" rx="14" fill="url(#panelFill)" stroke="#1E3E33" stroke-width="1.2"/>
+    <rect x="0" y="0" width="308" height="4" rx="2" fill="url(#tealAccentBar)"/>
+    <text x="20" y="30" fill="#7CE0C3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.6">03  //  CLIENT OBSERVATORY</text>
+    <text x="20" y="52" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="700">User Experience &amp; Action</text>
+
+    <!-- Environmental Observatory -->
+    <rect x="18" y="72" width="272" height="92" rx="10" fill="url(#cardDark)" stroke="#254C3F" stroke-width="1"/>
+    <text x="32" y="95" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Observatory &amp; Dashboard</text>
+    <text x="32" y="114" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">/, /dashboard · Concurrent Fetch Hooks</text>
+    <text x="32" y="133" fill="#C9DDD5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">AQI Hero, Pollutants, 24h Trend, 48h Forecast</text>
+    <text x="32" y="152" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10">sessionStorage Cache (3m TTL) · Retry/Abort</text>
+
+    <!-- Household Protection Studio -->
+    <rect x="18" y="178" width="272" height="86" rx="10" fill="url(#cardDark)" stroke="#254C3F" stroke-width="1"/>
+    <text x="32" y="201" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Household Protection Studio</text>
+    <text x="32" y="221" fill="#9BB6AC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">Local IndexedDB Profile (vayura-household)</text>
+    <text x="32" y="241" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10">Checklists · Ventilation &amp; Sensitivity Guidance</text>
+
+    <!-- Gemini Companion -->
+    <rect x="18" y="278" width="272" height="72" rx="10" fill="#16251F" stroke="#5A4B2E" stroke-width="1"/>
+    <text x="32" y="301" fill="#F2D7A0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Gemini Environmental Companion</text>
+    <text x="32" y="321" fill="#C8BEB0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5">/assistant &amp; GeminiDrawer · Grounded Markdown</text>
+    <text x="32" y="338" fill="#D4AE6A" font-family="ui-monospace, Menlo, monospace" font-size="10">Optional Context Toggle · Copy &amp; Retry</text>
+
+    <!-- Knowledge Centre -->
+    <rect x="18" y="364" width="272" height="66" rx="10" fill="url(#cardDark)" stroke="#254C3F" stroke-width="1"/>
+    <text x="32" y="387" fill="#F3EFE6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13.5" font-weight="600">Environmental Knowledge Centre</text>
+    <text x="32" y="407" fill="#7CE0C3" font-family="ui-monospace, Menlo, monospace" font-size="10.5">/knowledge · 28 Guides · 5 India-First Categories</text>
+  </g>
+
+  <!-- Inter-Column Flow Arrows (spanning 40px panel gutters cleanly) -->
+  <!-- Column 1 -> Column 2 -->
+  <!-- Open-Meteo AQ -> Telemetry -->
+  <line x1="356" y1="295" x2="392" y2="295" stroke="#7CE0C3" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <!-- Open-Meteo Weather -> Telemetry -->
+  <path d="M 356 392 L 374 392 L 374 334 L 392 334" fill="none" stroke="#7CE0C3" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+  <!-- Gemini API <-> GenAI Orchestration -->
+  <line x1="356" y1="567" x2="392" y2="567" stroke="#E6C280" stroke-width="2" marker-end="url(#arrowWarm)"/>
+
+  <!-- Column 2 -> Column 3 -->
+  <!-- Telemetry -> Observatory & Dashboard -->
+  <line x1="804" y1="296" x2="840" y2="296" stroke="#7CE0C3" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <!-- Privacy & Consent -> Household Protection Studio -->
+  <line x1="804" y1="406" x2="840" y2="406" stroke="#7CE0C3" stroke-width="1.8" marker-end="url(#arrowTeal)"/>
+  <!-- GenAI Orchestration -> Gemini Companion -->
+  <path d="M 804 532 L 822 532 L 822 496 L 840 496" fill="none" stroke="#E6C280" stroke-width="2" marker-end="url(#arrowWarm)"/>
+  <!-- GenAI Orchestration -> Household Plan -->
+  <path d="M 804 516 L 816 516 L 816 426 L 840 426" fill="none" stroke="#E6C280" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowWarm)"/>
+
+  <!-- Footer Architecture Summary Ribbon -->
+  <g transform="translate(48, 668)">
+    <rect x="0" y="0" width="1104" height="58" rx="12" fill="#0B1B16" stroke="#1E3E33" stroke-width="1"/>
+    <text x="24" y="25" fill="#7CE0C3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.4">ARCHITECTURAL SEPARATION</text>
+    <text x="24" y="44" fill="#C9DDD5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12">Deterministic weather and CPCB AQI indices are computed before AI runs · Modeled estimates (ESTIMATED) and forecasts (FORECAST) stay strictly labeled · User household profiles remain browser-local.</text>
+  </g>
+</svg>
