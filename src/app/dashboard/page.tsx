@@ -1,123 +1,218 @@
 "use client";
 
-/**
- * VAYURA — Air Quality Intelligence Platform
- * src/app/dashboard/page.tsx
- *
- * Milestone 2 Steps 1–4 — Dashboard Core: AQI Hero Card + Station Selection
- * + Pollutant Sub-index Breakdown + AQI Scale + Forecast Chart.
- */
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Info } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import LocationSelector, { type SelectedLocation } from "@/components/LocationSelector";
+import AQIHeroCard from "@/components/AQIHeroCard";
+import AtmosphericContext from "@/components/AtmosphericContext";
+import AirQualityTrend from "@/components/AirQualityTrend";
+import AirQualityInterpretation from "@/components/AirQualityInterpretation";
+import PollutantBreakdown from "@/components/PollutantBreakdown";
+import ForecastSection from "@/components/ForecastSection";
+import HouseholdAdvisory from "@/components/HouseholdAdvisory";
+import { useGemini } from "@/components/GeminiProvider";
+import { useAirQuality } from "@/lib/aqi/useAirQuality";
+import { useForecast } from "@/lib/aqi/useForecast";
+import { useWeather } from "@/lib/aqi/useWeather";
 
-import { useCallback, useState } from 'react';
-import AQIHeroCard from '@/components/AQIHeroCard';
-import AQIScale from '@/components/AQIScale';
-import ForecastSection from '@/components/ForecastSection';
-import PollutantBreakdown from '@/components/PollutantBreakdown';
-import StationSelector from '@/components/StationSelector';
-import { useAirQuality } from '@/lib/aqi/useAirQuality';
-import { useForecast, type ForecastCoords } from '@/lib/aqi/useForecast';
-import Link from 'next/link';
-import { Wind, ChevronLeft } from 'lucide-react';
+function DashboardContent() {
+  const searchParams = useSearchParams();
+  const [selectedLocation, setSelectedLocation] = useState<SelectedLocation | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const { setActiveEnvironment } = useGemini();
 
-export default function DashboardPage() {
-  const [stationId, setStationId] = useState<string | null>(null);
-  const [forecastCoords, setForecastCoords] = useState<ForecastCoords | null>(null);
+  useEffect(() => {
+    const latStr = searchParams.get("lat");
+    const lonStr = searchParams.get("lon");
+    const nameStr = searchParams.get("name");
+    if (latStr && lonStr) {
+      const lat = parseFloat(latStr);
+      const lon = parseFloat(lonStr);
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lon) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180
+      ) {
+        setSelectedLocation({
+          lat: Number(lat.toFixed(4)),
+          lon: Number(lon.toFixed(4)),
+          name: nameStr || "Selected City",
+          region: `${lat.toFixed(2)}° N, ${lon.toFixed(2)}° E`,
+          source: "preset",
+        });
+      }
+    }
+  }, [searchParams]);
 
-  const handleStationSelect = useCallback((id: string) => {
-    setStationId(id);
+  const coords = useMemo(
+    () =>
+      selectedLocation
+        ? { lat: selectedLocation.lat, lon: selectedLocation.lon }
+        : null,
+    [selectedLocation]
+  );
+
+  const {
+    data: aqPayload,
+    loading: aqLoading,
+    error: aqError,
+  } = useAirQuality(coords, refreshToken);
+
+  const {
+    data: weatherPayload,
+    loading: weatherLoading,
+    error: weatherError,
+  } = useWeather(coords, refreshToken);
+
+  const {
+    data: forecastData,
+    loading: forecastLoading,
+    error: forecastError,
+  } = useForecast(coords, refreshToken);
+
+  useEffect(() => {
+    if (!selectedLocation) return;
+    setActiveEnvironment({
+      locationName: selectedLocation.name,
+      region: selectedLocation.region,
+      estimatedAqi: aqPayload?.aqi?.aqi ?? null,
+      aqiCategory: aqPayload?.aqi?.category ?? null,
+      dominantPollutant: aqPayload?.aqi?.dominantPollutant ?? null,
+      pollutants: aqPayload?.current?.pollutants as Record<string, number | null> | undefined,
+      weather: weatherPayload?.current
+        ? {
+            temperatureC: weatherPayload.current.temperatureC,
+            humidityPct: weatherPayload.current.relativeHumidityPct,
+            windSpeedKmh: weatherPayload.current.windSpeedKmh,
+            boundaryLayerHeightM: weatherPayload.current.boundaryLayerHeightM,
+            weatherLabel: weatherPayload.current.weatherLabel,
+            visibilityKm:
+              weatherPayload.current.visibilityMeters !== null
+                ? Number((weatherPayload.current.visibilityMeters / 1000).toFixed(1))
+                : null,
+          }
+        : undefined,
+    });
+  }, [aqPayload, selectedLocation, setActiveEnvironment, weatherPayload]);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshToken((n) => n + 1);
   }, []);
 
-  const handleCoordinatesReady = useCallback((lat: number, lon: number) => {
-    setForecastCoords({ lat, lon });
-  }, []);
-
-  const { data, loading, error } = useAirQuality(stationId);
-  const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast(forecastCoords);
+  const householdOutdoorContext = useMemo(() => {
+    if (!selectedLocation) return undefined;
+    return {
+      locationName: selectedLocation.name,
+      estimatedAqi: aqPayload?.aqi?.aqi ?? null,
+      aqiCategory: aqPayload?.aqi?.category ?? null,
+      dominantPollutant: aqPayload?.aqi?.dominantPollutant ?? null,
+      temperatureC: weatherPayload?.current?.temperatureC ?? null,
+      humidityPct: weatherPayload?.current?.relativeHumidityPct ?? null,
+    };
+  }, [aqPayload, selectedLocation, weatherPayload]);
 
   return (
-    <div className="min-h-screen bg-[#060d1f] text-white">
-      {/* Fixed background */}
-      <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#060d1f] via-[#0d1a3a] to-[#060d1f]" />
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-indigo-600/8 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/3 left-1/4 w-72 h-72 bg-cyan-500/6 rounded-full blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.025]"
-          style={{
-            backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
+    <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
+      <Navbar />
+
+      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-7">
+        {/* 1. Location & Contextual Information */}
+        <LocationSelector
+          selectedLocation={selectedLocation}
+          onLocationChange={setSelectedLocation}
+          onRefreshData={handleRefresh}
+          isRefreshing={aqLoading || weatherLoading || forecastLoading}
         />
-      </div>
 
-      {/* Layout */}
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {/* Header */}
-        <header className="sticky top-0 z-20 backdrop-blur-md bg-[#060d1f]/80 border-b border-white/6">
-          <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
-                <Wind className="w-4 h-4 text-white" strokeWidth={2.5} />
-              </div>
-              <div>
-                <h1 className="text-sm font-bold tracking-tight text-white">VAYURA</h1>
-                <p className="text-[10px] text-white/35 leading-tight">Air Quality Dashboard</p>
-              </div>
-            </div>
-            <Link
-              href="/"
-              className="flex items-center gap-1.5 text-sm text-white/50 hover:text-white/80 transition-colors"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              Home
-            </Link>
-          </div>
-        </header>
+        {/* 2. Primary Air-Quality Visualization */}
+        <AQIHeroCard
+          payload={aqPayload}
+          loading={aqLoading}
+          error={aqError}
+          locationName={selectedLocation?.name}
+          onRetry={handleRefresh}
+        />
 
-        {/* Content */}
-        <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-8 space-y-6">
-          {/* Station selector */}
-          <section aria-label="Station selection">
-            <StationSelector
-              onSelect={handleStationSelect}
-              onCoordinatesReady={handleCoordinatesReady}
-            />
-          </section>
+        {/* 3. Meteorology & Atmospheric Stability Context */}
+        {coords && (
+          <AtmosphericContext
+            weather={weatherPayload}
+            loading={weatherLoading}
+            error={weatherError}
+            locationName={selectedLocation?.name}
+            onRetry={handleRefresh}
+          />
+        )}
 
-          {/* AQI hero */}
-          <section aria-label="Current air quality index">
-            <AQIHeroCard data={data} loading={loading} error={error} />
-          </section>
+        {/* 4. Air-Quality Interpretation */}
+        {aqPayload && <AirQualityInterpretation aqi={aqPayload.aqi} />}
 
-          {/* AQI scale */}
-          {data && data.status === 'SUCCESS' && data.aqi !== null && (
-            <section aria-label="CPCB NAQI scale position">
-              <AQIScale data={data} />
-            </section>
-          )}
+        {/* 5. 24-Hour Trailing Modeled Trend */}
+        {aqPayload && <AirQualityTrend payload={aqPayload} />}
 
-          {/* Pollutant breakdown */}
-          {data && Object.keys(data.subIndices).length > 0 && (
-            <section aria-label="Pollutant sub-index breakdown">
-              <PollutantBreakdown data={data} />
-            </section>
-          )}
+        {/* 6. Pollutant Composition & Breakdown */}
+        {aqPayload && <PollutantBreakdown payload={aqPayload} />}
 
-          {/* 48-hour forecast */}
-          {forecastCoords && (
+        {/* 7. 48-Hour Forecast Visualization */}
+        {coords && (
+          <div id="forecast">
             <ForecastSection
               loading={forecastLoading}
               error={forecastError}
               data={forecastData}
+              onRetry={handleRefresh}
             />
-          )}
-        </main>
+          </div>
+        )}
 
-        {/* Footer */}
-        <footer className="text-center py-4 text-[10px] text-white/20 border-t border-white/5">
-          Real-time CPCB NAQI from ground station observations · Open-Meteo CAMS forecast
-        </footer>
-      </div>
+        {/* 8. Interactive Household Recommendations */}
+        <HouseholdAdvisory outdoorContext={householdOutdoorContext} />
+
+        {/* 9. Data-Source Transparency */}
+        <section
+          aria-label="Data source transparency"
+          className="surface-inset rounded-2xl px-5 py-4 text-xs text-[#B6CBC3]"
+        >
+          <div className="flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-[#7CE0C3] shrink-0 mt-0.5" />
+            <div className="space-y-1 leading-relaxed">
+              <p>
+                <strong className="font-semibold text-[#F3EFE6]">Data Provenance:</strong> Ambient
+                concentrations, US/European indices, and 48-hour outlooks come from the Open-Meteo
+                Air Quality API powered by Copernicus Atmosphere Monitoring Service (CAMS / ECMWF),
+                paired with Open-Meteo Weather model meteorology (CC BY 4.0).
+              </p>
+              <p className="text-[#829D94]">
+                Model-estimated CPCB-scale AQI values are computed strictly from trailing 24-hour
+                and 8-hour modeled pollutant averages using Indian CPCB NAQI breakpoints and are
+                distinct from physical ground-station telemetry.
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#07120F] flex items-center justify-center text-sm text-[#829D94]">
+          Initializing Vayura Observatory…
+        </div>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

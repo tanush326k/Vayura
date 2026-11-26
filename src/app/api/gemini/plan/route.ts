@@ -36,9 +36,29 @@ export const runtime = "nodejs";
 
 /**
  * Narrow schema for the household context accepted by this endpoint.
- * Accepts only the minimum fields required for planning and rejects unknown
- * fields explicitly (.strict()).
+ * Accepts only the minimum fields required for planning plus optional ambient
+ * environmental summary so advice reflects current outdoor air quality.
  */
+const OutdoorContextSchema = z
+  .object({
+    locationName: z.string().trim().max(80).optional(),
+    estimatedAqi: z.number().min(0).max(500).nullable().optional(),
+    aqiCategory: z.string().trim().max(40).nullable().optional(),
+    dominantPollutant: z.string().trim().max(20).nullable().optional(),
+    temperatureC: z.number().nullable().optional(),
+    humidityPct: z.number().nullable().optional(),
+  })
+  .strict();
+
+import {
+  CookingMethodSchema,
+  HomeTypeSchema,
+  OutdoorActivityPrefSchema,
+  PurifierUsageSchema,
+  RoutineSchema,
+  WindowAccessSchema,
+} from "@/lib/household/types";
+
 const PlanRequestSchema = z
   .object({
     ventilationSchedule: z
@@ -46,6 +66,18 @@ const PlanRequestSchema = z
       .max(24, "ventilationSchedule may not exceed 24 entries"),
     indoorPlants: z.number().int().min(0).optional(),
     hasAirPurifier: z.boolean().optional(),
+    homeType: HomeTypeSchema.optional(),
+    purifierCount: z.number().int().min(0).max(10).optional(),
+    purifierUsage: PurifierUsageSchema.optional(),
+    windowAccess: WindowAccessSchema.optional(),
+    hasChildren: z.boolean().optional(),
+    hasOlderAdults: z.boolean().optional(),
+    respiratorySensitivity: z.boolean().optional(),
+    hasPets: z.boolean().optional(),
+    cookingMethod: CookingMethodSchema.optional(),
+    routine: RoutineSchema.optional(),
+    outdoorActivityPref: OutdoorActivityPrefSchema.optional(),
+    outdoorContext: OutdoorContextSchema.optional(),
   })
   .strict();
 
@@ -58,6 +90,7 @@ type PlanRequest = z.infer<typeof PlanRequestSchema>;
 interface PlanResponse {
   ok: true;
   isFallback: boolean;
+  aiConfigured: boolean;
   plan: GeminiPlanResponse;
 }
 
@@ -82,45 +115,67 @@ interface PlanResponse {
  */
 function buildPlannerPrompt(context: PlanRequest): string {
   const purifier = context.hasAirPurifier
-    ? "The household has an air purifier."
-    : "The household does not have an air purifier.";
+    ? `Has HEPA air purifier (${context.purifierCount ?? 1} unit(s), mode: ${context.purifierUsage ?? "as needed"}).`
+    : "Does not have an air purifier.";
 
   const plants =
     context.indoorPlants !== undefined
-      ? `There are ${context.indoorPlants} indoor plants.`
-      : "Indoor plant count is not specified.";
+      ? `Indoor plants: ${context.indoorPlants}.`
+      : "Indoor plant count not specified.";
 
   const schedule =
     context.ventilationSchedule.length > 0
-      ? `The household ventilates during the following hours (0–23): ${context.ventilationSchedule.join(", ")}.`
-      : "No ventilation schedule is configured.";
+      ? `Preferred ventilation hours (0–23): ${context.ventilationSchedule.join(", ")}.`
+      : "No open-window schedule configured (sealed).";
 
-  return `You are a conservative indoor air-quality action planner.
+  const extraDetails: string[] = [];
+  if (context.homeType) extraDetails.push(`Home type: ${context.homeType.replace(/_/g, " ")}`);
+  if (context.windowAccess) extraDetails.push(`Window layout: ${context.windowAccess.replace(/_/g, " ")}`);
+  if (context.cookingMethod) extraDetails.push(`Cooking setup: ${context.cookingMethod.replace(/_/g, " ")}`);
+  if (context.routine) extraDetails.push(`Daily routine: ${context.routine.replace(/_/g, " ")}`);
+  if (context.outdoorActivityPref) {
+    extraDetails.push(`Outdoor activity preference: ${context.outdoorActivityPref.replace(/_/g, " ")}`);
+  }
+  const members: string[] = [];
+  if (context.hasChildren) members.push("children");
+  if (context.hasOlderAdults) members.push("older adults");
+  if (context.respiratorySensitivity) members.push("general air-sensitivity preference");
+  if (context.hasPets) members.push("pets");
+  if (members.length > 0) extraDetails.push(`Household members/needs: ${members.join(", ")}`);
+
+  const outdoorSummary = context.outdoorContext
+    ? `\nMODELED OUTDOOR CONDITIONS FOR CONTEXT (Open-Meteo atmospheric model estimate, NOT a physical station):\n` +
+      `- Location: ${context.outdoorContext.locationName ?? "Not specified"}\n` +
+      `- Model CPCB-scale AQI: ${context.outdoorContext.estimatedAqi ?? "Unknown"} (${context.outdoorContext.aqiCategory ?? "Unknown"})\n` +
+      `- Dominant modeled pollutant: ${context.outdoorContext.dominantPollutant ?? "Unknown"}\n` +
+      `- Ambient weather: ${context.outdoorContext.temperatureC !== null && context.outdoorContext.temperatureC !== undefined ? `${context.outdoorContext.temperatureC}°C` : "Unknown"}, Humidity ${context.outdoorContext.humidityPct !== null && context.outdoorContext.humidityPct !== undefined ? `${context.outdoorContext.humidityPct}%` : "Unknown"}`
+    : "\nNo live outdoor measurement or model context was supplied.";
+
+  return `You are an Indian household environmental air-quality planner.
 
 STRICT CONSTRAINTS — you must follow all of these without exception:
-1. Do NOT calculate, estimate, or reference AQI index values or sub-index scores.
-2. Do NOT make medical diagnoses, recommend medications, or state specific health exposure thresholds.
-3. Do NOT invent or assume current outdoor or indoor pollution measurements. No live data is provided.
-4. Any ventilation advice MUST be conditional: check outdoor air quality before opening windows or increasing air exchange.
-5. Recommendations must be practical, generic, and conservative. Do not overstate risk or benefit.
-6. Provide at most 3 recommendations.
-7. Confidence must be one of exactly: "low", "medium", or "high". Use "low" unless there is a strong generic basis.
+1. Do NOT invent pollution measurements or claim physical sensor readings. Reference outdoor model context only as modeled estimates when supplied.
+2. Do NOT make medical diagnoses, prescribe medications, or cite clinical exposure thresholds.
+3. NEVER advise opening windows if modeled outdoor AQI is Poor (>200), Very Poor, or Severe—recommend sealing and filtration instead. When AQI is lower or unknown, advise checking hourly outdoor air quality before ventilating.
+4. Provide 3 specific, practical, non-generic actions tailored to the exact household attributes below (covering filtration/ventilation timing, cooking/dust hygiene, and outdoor activity timing) and briefly state WHY each fits this household.
+5. Confidence must be one of exactly: "low", "medium", or "high".
 
-HOUSEHOLD CONTEXT (treat as self-reported, not verified):
+HOUSEHOLD CONTEXT (self-reported, ephemeral):
 - ${schedule}
 - ${plants}
 - ${purifier}
+${extraDetails.length > 0 ? extraDetails.map((d) => `- ${d}`).join("\n") : ""}${outdoorSummary}
 
-Respond ONLY with a JSON object matching this exact structure — no prose, no markdown, no extra keys:
+Respond ONLY with a JSON object matching this exact structure — no prose, no markdown, no extra keys. Strictly obey character limits:
 {
   "recommendations": [
     {
-      "action": "<short action label, max 100 chars>",
-      "description": "<explanation, max 300 chars>",
+      "action": "<short action label, strictly <= 90 chars>",
+      "description": "<concise explanation & why it fits, strictly <= 260 chars>",
       "confidence": "low" | "medium" | "high"
     }
   ],
-  "notes": "<optional overall note, max 500 chars>"
+  "notes": "<optional overall note, strictly <= 420 chars>"
 }`;
 }
 
@@ -222,25 +277,53 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // ── Step 4: Call Gemini and validate output ──────────────────────────────
   // Initialize plan to the deterministic fallback. Any successful Gemini
   // response that passes schema validation overwrites this value.
-  // Initializing here eliminates the need for a non-null assertion later and
-  // makes the fallback the structural default for all error paths.
   let plan: GeminiPlanResponse = defaultGeminiFallback();
   let isFallback = false;
+  let aiConfigured = true;
 
   try {
     const prompt = buildPlannerPrompt(context);
     const rawText = await generateGeminiContent(prompt);
 
-    // Parse the text as JSON then validate against the strict schema.
+    // Parse the text as JSON (stripping optional markdown fences) then validate against schema.
     let geminiParsed: unknown;
     try {
-      geminiParsed = JSON.parse(rawText);
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/, "");
+      geminiParsed = JSON.parse(cleaned);
     } catch {
-      // Gemini returned non-JSON — retain the already-initialized fallback.
+      // Gemini returned non-JSON — retain fallback.
       isFallback = true;
     }
 
     if (!isFallback) {
+      // Bound string lengths cleanly if model output slightly exceeds display limits
+      if (
+        geminiParsed &&
+        typeof geminiParsed === "object" &&
+        !Array.isArray(geminiParsed) &&
+        Array.isArray((geminiParsed as Record<string, unknown>).recommendations)
+      ) {
+        const obj = geminiParsed as {
+          recommendations: Array<Record<string, unknown>>;
+          notes?: unknown;
+        };
+        obj.recommendations = obj.recommendations.slice(0, 3).map((rec) => ({
+          ...rec,
+          ...(typeof rec.action === "string" && rec.action.length > 100
+            ? { action: `${rec.action.slice(0, 97).trim()}...` }
+            : {}),
+          ...(typeof rec.description === "string" && rec.description.length > 300
+            ? { description: `${rec.description.slice(0, 297).trim()}...` }
+            : {}),
+        }));
+        if (typeof obj.notes === "string" && obj.notes.length > 500) {
+          obj.notes = `${obj.notes.slice(0, 497).trim()}...`;
+        }
+      }
+
       const validated = GeminiPlanResponseSchema.safeParse(geminiParsed);
       if (validated.success) {
         // Valid Gemini output — overwrite the fallback with the AI response.
@@ -250,15 +333,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         isFallback = true;
       }
     }
-  } catch {
-    // Any error from the Gemini client (timeout, network error, missing key,
-    // non-2xx HTTP) triggers the safe fallback. No internal detail is exposed.
+  } catch (err: unknown) {
+    // Distinguish missing key from transient runtime/API errors without leaking secrets.
+    if (
+      err instanceof Error &&
+      err.message.includes("Missing GEMINI_API_KEY")
+    ) {
+      aiConfigured = false;
+    }
     isFallback = true;
   }
 
   const body: PlanResponse = {
     ok: true,
     isFallback,
+    aiConfigured,
     plan,
   };
 

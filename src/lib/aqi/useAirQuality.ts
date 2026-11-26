@@ -1,78 +1,115 @@
 /**
- * VAYURA — Air Quality Intelligence Platform
+ * VAYURA — Environmental Intelligence Platform
  * src/lib/aqi/useAirQuality.ts
- *
- * React hook that fetches AQI data for a given station from GET /api/air-quality.
- * Returns the raw CPCBAQIResult; no AQI calculation is performed on the client.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import type { CPCBAQIResult } from '@/lib/aqi/types';
+import { useEffect, useRef, useState } from "react";
+import type { LocationAirQualityPayload } from "@/lib/data/types";
+import { coordCacheKey, getClientCached, setClientCached } from "@/lib/cache/clientSessionCache";
+
+export interface AirQualityCoords {
+  lat: number;
+  lon: number;
+}
 
 export interface AirQualityState {
-  data: CPCBAQIResult | null;
+  data: LocationAirQualityPayload | null;
   loading: boolean;
   error: string | undefined;
 }
 
-/**
- * Fetches air quality data for the given stationId.
- * Returns { data, loading, error }.
- *
- * - Cancels in-flight requests when stationId changes or the component unmounts.
- * - Stale responses (from a superseded stationId) are discarded.
- * - No polling; call with a new stationId to refresh.
- */
-export function useAirQuality(stationId: string | null): AirQualityState {
+const CLIENT_AQ_TTL_MS = 180_000; // 3 minutes
+
+export function useAirQuality(
+  coords: AirQualityCoords | null,
+  refreshToken = 0
+): AirQualityState {
   const [state, setState] = useState<AirQualityState>({
     data: null,
     loading: false,
     error: undefined,
   });
 
-  // Track the stationId the in-flight request was issued for.
-  const inflight = useRef<string | null>(null);
+  const inflightKey = useRef<string | null>(null);
+  const lastCoordsKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!stationId) {
+    if (!coords) {
+      lastCoordsKey.current = null;
       setState({ data: null, loading: false, error: undefined });
       return;
     }
 
+    const cacheKey = coordCacheKey("aq", coords.lat, coords.lon);
+    const isSameLocation = lastCoordsKey.current === cacheKey;
+    lastCoordsKey.current = cacheKey;
+
+    if (refreshToken === 0) {
+      const cached = getClientCached<LocationAirQualityPayload>(cacheKey);
+      if (cached) {
+        setState({ data: cached, loading: false, error: undefined });
+        return;
+      }
+    }
+
+    const key = `${cacheKey}:${refreshToken}`;
     const controller = new AbortController();
-    inflight.current = stationId;
+    inflightKey.current = key;
 
-    setState({ data: null, loading: true, error: undefined });
+    setState((prev) => ({
+      data: isSameLocation ? prev.data : null,
+      loading: true,
+      error: undefined,
+    }));
 
-    const url = `/api/air-quality?stationId=${encodeURIComponent(stationId)}`;
+    const url = `/api/air-quality?lat=${encodeURIComponent(coords.lat)}&lon=${encodeURIComponent(coords.lon)}`;
 
-    fetch(url, { signal: controller.signal })
-      .then((res) => res.json())
-      .then((json: { success: boolean; aqi?: CPCBAQIResult; error?: string }) => {
-        // Discard if a newer request has already been issued.
-        if (inflight.current !== stationId) return;
-
-        if (!json.success || !json.aqi) {
-          setState({
-            data: null,
-            loading: false,
-            error: json.error ?? 'Failed to load air quality data.',
-          });
-        } else {
-          setState({ data: json.aqi, loading: false, error: undefined });
+    const runFetch = async (attempt: number): Promise<void> => {
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if ((res.status === 502 || res.status === 504) && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 450));
+          if (controller.signal.aborted) return;
+          return await runFetch(1);
         }
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return; // Expected — do not update state.
+
+        const json = (await res.json()) as LocationAirQualityPayload & { error?: string };
+        if (inflightKey.current !== key) return;
+
+        if (!res.ok || !json.success || !json.aqi) {
+          setState((prev) => ({
+            data: isSameLocation ? prev.data : null,
+            loading: false,
+            error: json.error ?? "Unable to retrieve air quality data for this location.",
+          }));
+        } else {
+          setClientCached(cacheKey, json, CLIENT_AQ_TTL_MS);
+          setState({ data: json, loading: false, error: undefined });
+        }
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 450));
+          if (!controller.signal.aborted) return await runFetch(1);
+        }
         const message =
-          err instanceof Error ? err.message : 'An unexpected error occurred.';
-        setState({ data: null, loading: false, error: message });
-      });
+          err instanceof Error && err.message !== "Failed to fetch"
+            ? err.message
+            : "Network error while loading air quality data. Please try again.";
+        setState((prev) => ({
+          data: isSameLocation ? prev.data : null,
+          loading: false,
+          error: message,
+        }));
+      }
+    };
+
+    void runFetch(0);
 
     return () => {
       controller.abort();
     };
-  }, [stationId]);
+  }, [coords?.lat, coords?.lon, refreshToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return state;
 }

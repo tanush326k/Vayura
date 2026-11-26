@@ -3,15 +3,12 @@
  * src/lib/data/types.ts
  *
  * Unified environmental data model, schemas, and API request contracts.
- * Strictly separates real ground observations from model forecasts.
+ * Strictly separates model-derived current estimates, forecasts, and ground observations.
  */
 
 import { z } from "zod";
 import {
-  DataQualityStatus,
-  EnvironmentalDataType,
-  EnvironmentalDataTypeSchema,
-  PollutantCode,
+  CPCBAQIResult,
   PollutantCodeSchema,
 } from "../aqi/types";
 
@@ -62,8 +59,8 @@ export const UnifiedObservationSchema = z.object({
   stationId: z.string().optional(),
   stationName: z.string().optional(),
   coordinates: GeoCoordinatesSchema.optional(),
-  measurementTimestamp: z.string(), // ISO 8601
-  retrievalTimestamp: z.string(), // ISO 8601
+  measurementTimestamp: z.string(),
+  retrievalTimestamp: z.string(),
   dataType: z.literal("OBSERVED"),
   averagingPeriodHours: z.number().positive().nullable(),
   dataAvailabilityHours: z.number().nonnegative().nullable(),
@@ -74,7 +71,7 @@ export const UnifiedObservationSchema = z.object({
 export type UnifiedObservation = z.infer<typeof UnifiedObservationSchema>;
 
 /**
- * Metadata for a physical air quality monitoring station.
+ * Metadata for an optional physical monitoring station (if separately queried).
  */
 export const StationMetadataSchema = z.object({
   id: z.string(),
@@ -86,23 +83,26 @@ export const StationMetadataSchema = z.object({
   state: z.string().optional(),
   country: z.string().default("IN"),
   pollutantsMonitored: z.array(PollutantCodeSchema),
-  lastUpdated: z.string().optional(), // ISO 8601
+  lastUpdated: z.string().optional(),
   attribution: DataAttributionSchema.optional(),
 });
 
 export type StationMetadata = z.infer<typeof StationMetadataSchema>;
 
 // ============================================================================
-// Forecast Types (Strictly separated from observations)
+// Forecast & Model Air Quality Types
 // ============================================================================
 
 /**
  * Single hourly forecast record.
  */
 export const HourlyForecastEntrySchema = z.object({
-  timestamp: z.string(), // ISO 8601
+  timestamp: z.string(),
   pollutants: z.record(PollutantCodeSchema, z.number().nullable()),
   units: z.record(PollutantCodeSchema, z.enum(["ug/m3", "mg/m3"])),
+  usAqi: z.number().nullable().optional(),
+  europeanAqi: z.number().nullable().optional(),
+  uvIndex: z.number().nullable().optional(),
   dataType: z.literal("FORECAST"),
 });
 
@@ -124,52 +124,127 @@ export const UnifiedForecastResponseSchema = z.object({
 
 export type UnifiedForecastResponse = z.infer<typeof UnifiedForecastResponseSchema>;
 
+/**
+ * Current instantaneous atmospheric model snapshot for a location.
+ */
+export interface CurrentModelSnapshot {
+  timestamp: string;
+  usAqi: number | null;
+  europeanAqi: number | null;
+  uvIndex: number | null;
+  dust: number | null;
+  pollutants: Partial<Record<z.infer<typeof PollutantCodeSchema>, number>>;
+  units: Partial<Record<z.infer<typeof PollutantCodeSchema>, "ug/m3" | "mg/m3">>;
+  dataType: "ESTIMATED";
+}
+
+/**
+ * Single recent hourly atmospheric model point (trailing up to 24h).
+ */
+export interface RecentHourlyAirEntry {
+  timestamp: string;
+  pollutants: Partial<Record<z.infer<typeof PollutantCodeSchema>, number>>;
+  units: Partial<Record<z.infer<typeof PollutantCodeSchema>, "ug/m3" | "mg/m3">>;
+  dataType: "ESTIMATED";
+}
+
+/**
+ * Complete location-based air quality intelligence payload returned by GET /api/air-quality.
+ */
+export interface LocationAirQualityPayload {
+  success: boolean;
+  dataType: "ESTIMATED";
+  provider: string;
+  model: string;
+  coordinates: GeoCoordinates;
+  timezone?: string;
+  elevation?: number;
+  retrievalTimestamp: string;
+  current: CurrentModelSnapshot;
+  recentHourly?: RecentHourlyAirEntry[];
+  aqi: CPCBAQIResult;
+  attribution: DataAttribution;
+}
+
+/**
+ * Current weather & atmospheric stability snapshot from Open-Meteo Weather API.
+ */
+export interface CurrentWeatherSnapshot {
+  timestamp: string;
+  temperatureC: number | null;
+  apparentTemperatureC: number | null;
+  relativeHumidityPct: number | null;
+  windSpeedKmh: number | null;
+  windDirectionDeg: number | null;
+  surfacePressureHpa: number | null;
+  cloudCoverPct: number | null;
+  visibilityMeters: number | null;
+  boundaryLayerHeightM: number | null;
+  weatherCode: number | null;
+  weatherLabel: string;
+  dataType: "ESTIMATED";
+}
+
+export interface HourlyWeatherEntry {
+  timestamp: string;
+  temperatureC: number | null;
+  relativeHumidityPct: number | null;
+  windSpeedKmh: number | null;
+  boundaryLayerHeightM: number | null;
+  dataType: "FORECAST";
+}
+
+export interface LocationWeatherPayload {
+  success: boolean;
+  dataType: "ESTIMATED";
+  provider: string;
+  coordinates: GeoCoordinates;
+  timezone?: string;
+  retrievalTimestamp: string;
+  current: CurrentWeatherSnapshot;
+  hourly: HourlyWeatherEntry[];
+  attribution: DataAttribution;
+}
+
+/**
+ * Geocoding search candidate returned by GET /api/geocode.
+ */
+export interface GeocodeLocationResult {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  country?: string;
+  countryCode?: string;
+  admin1?: string;
+  elevation?: number;
+  timezone?: string;
+}
+
 // ============================================================================
 // API Request Validation Schemas
 // ============================================================================
 
 /**
- * Query schema for /api/stations.
- */
-export const StationsQuerySchema = z.object({
-  lat: z.coerce
-    .number()
-    .min(-90, "Latitude must be between -90 and 90")
-    .max(90, "Latitude must be between -90 and 90"),
-  lon: z.coerce
-    .number()
-    .min(-180, "Longitude must be between -180 and 180")
-    .max(180, "Longitude must be between -180 and 180"),
-  radius: z.coerce
-    .number()
-    .positive("Radius must be positive")
-    .max(100, "Maximum search radius is 100 km")
-    .default(25),
-});
-
-export type StationsQuery = z.infer<typeof StationsQuerySchema>;
-
-/**
  * Query schema for /api/air-quality.
- * Supports querying by coordinates (lat, lon) OR by specific stationId.
+ * Location-first: requires both lat and lon coordinates.
  */
-export const AirQualityQuerySchema = z
-  .object({
-    lat: z.coerce.number().min(-90).max(90).optional(),
-    lon: z.coerce.number().min(-180).max(180).optional(),
-    stationId: z.string().trim().min(1).optional(),
-    radius: z.coerce.number().positive().max(100).default(25).optional(),
-  })
-  .refine(
-    (data) => {
-      const hasCoords = data.lat !== undefined && data.lon !== undefined;
-      const hasStation = data.stationId !== undefined && data.stationId.length > 0;
-      return hasCoords || hasStation;
-    },
-    {
-      message: "Either stationId or both lat and lon coordinates must be provided",
-    }
-  );
+export const AirQualityQuerySchema = z.object({
+  lat: z.preprocess(
+    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
+    z
+      .number({ required_error: "Latitude is required" })
+      .min(-90, "Latitude must be between -90 and 90")
+      .max(90, "Latitude must be between -90 and 90")
+  ),
+  lon: z.preprocess(
+    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
+    z
+      .number({ required_error: "Longitude is required" })
+      .min(-180, "Longitude must be between -180 and 180")
+      .max(180, "Longitude must be between -180 and 180")
+  ),
+});
 
 export type AirQualityQuery = z.infer<typeof AirQualityQuerySchema>;
 
@@ -177,20 +252,29 @@ export type AirQualityQuery = z.infer<typeof AirQualityQuerySchema>;
  * Query schema for /api/forecast.
  */
 export const ForecastQuerySchema = z.object({
-  lat: z.coerce
-    .number()
-    .min(-90, "Latitude must be between -90 and 90")
-    .max(90, "Latitude must be between -90 and 90"),
-  lon: z.coerce
-    .number()
-    .min(-180, "Longitude must be between -180 and 180")
-    .max(180, "Longitude must be between -180 and 180"),
-  days: z.coerce
-    .number()
-    .int("Days must be an integer")
-    .min(1, "Forecast days must be at least 1")
-    .max(7, "Forecast days cannot exceed 7")
-    .default(2),
+  lat: z.preprocess(
+    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
+    z
+      .number({ required_error: "Latitude is required" })
+      .min(-90, "Latitude must be between -90 and 90")
+      .max(90, "Latitude must be between -90 and 90")
+  ),
+  lon: z.preprocess(
+    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
+    z
+      .number({ required_error: "Longitude is required" })
+      .min(-180, "Longitude must be between -180 and 180")
+      .max(180, "Longitude must be between -180 and 180")
+  ),
+  days: z.preprocess(
+    (val) => (val === null || val === "" || val === undefined ? 2 : Number(val)),
+    z
+      .number()
+      .int("Days must be an integer")
+      .min(1, "Forecast days must be at least 1")
+      .max(7, "Forecast days cannot exceed 7")
+      .default(2)
+  ),
 });
 
 export type ForecastQuery = z.infer<typeof ForecastQuerySchema>;

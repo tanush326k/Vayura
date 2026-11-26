@@ -1,14 +1,35 @@
 import { HouseholdProfile } from '@/lib/household/types';
 import { GeminiPlanResponse } from '@/lib/gemini/schema';
 
+export interface OutdoorContextInput {
+  locationName?: string;
+  estimatedAqi?: number | null;
+  aqiCategory?: string | null;
+  dominantPollutant?: string | null;
+  temperatureC?: number | null;
+  humidityPct?: number | null;
+}
+
 export interface PlanRequestPayload {
   ventilationSchedule: number[];
   indoorPlants?: number;
   hasAirPurifier?: boolean;
+  homeType?: HouseholdProfile["homeType"];
+  purifierCount?: number;
+  purifierUsage?: HouseholdProfile["purifierUsage"];
+  windowAccess?: HouseholdProfile["windowAccess"];
+  hasChildren?: boolean;
+  hasOlderAdults?: boolean;
+  respiratorySensitivity?: boolean;
+  hasPets?: boolean;
+  cookingMethod?: HouseholdProfile["cookingMethod"];
+  routine?: HouseholdProfile["routine"];
+  outdoorActivityPref?: HouseholdProfile["outdoorActivityPref"];
+  outdoorContext?: OutdoorContextInput;
 }
 
 export type PlanClientResult =
-  | { success: true; isFallback: boolean; plan: GeminiPlanResponse }
+  | { success: true; isFallback: boolean; aiConfigured: boolean; plan: GeminiPlanResponse }
   | {
       success: false;
       errorType: 'CONSENT_REQUIRED' | 'RATE_LIMITED' | 'BAD_REQUEST' | 'SERVER_ERROR' | 'NETWORK_ERROR';
@@ -23,7 +44,10 @@ export type PlanClientResult =
  *
  * Ensures no extraneous household profile attributes or sensitive values are transmitted.
  */
-export function buildPlanRequestPayload(profile: HouseholdProfile | null): PlanRequestPayload {
+export function buildPlanRequestPayload(
+  profile: HouseholdProfile | null,
+  outdoorContext?: OutdoorContextInput
+): PlanRequestPayload {
   const payload: PlanRequestPayload = {
     ventilationSchedule: profile?.ventilationSchedule ? [...profile.ventilationSchedule] : [],
   };
@@ -34,6 +58,26 @@ export function buildPlanRequestPayload(profile: HouseholdProfile | null): PlanR
 
   if (profile?.hasAirPurifier !== undefined) {
     payload.hasAirPurifier = profile.hasAirPurifier;
+  }
+
+  if (profile?.homeType !== undefined) payload.homeType = profile.homeType;
+  if (profile?.purifierCount !== undefined) payload.purifierCount = profile.purifierCount;
+  if (profile?.purifierUsage !== undefined) payload.purifierUsage = profile.purifierUsage;
+  if (profile?.windowAccess !== undefined) payload.windowAccess = profile.windowAccess;
+  if (profile?.hasChildren !== undefined) payload.hasChildren = profile.hasChildren;
+  if (profile?.hasOlderAdults !== undefined) payload.hasOlderAdults = profile.hasOlderAdults;
+  if (profile?.respiratorySensitivity !== undefined) {
+    payload.respiratorySensitivity = profile.respiratorySensitivity;
+  }
+  if (profile?.hasPets !== undefined) payload.hasPets = profile.hasPets;
+  if (profile?.cookingMethod !== undefined) payload.cookingMethod = profile.cookingMethod;
+  if (profile?.routine !== undefined) payload.routine = profile.routine;
+  if (profile?.outdoorActivityPref !== undefined) {
+    payload.outdoorActivityPref = profile.outdoorActivityPref;
+  }
+
+  if (outdoorContext) {
+    payload.outdoorContext = outdoorContext;
   }
 
   return payload;
@@ -100,6 +144,7 @@ export async function requestHouseholdPlan(
       return {
         success: true,
         isFallback: Boolean(data.isFallback),
+        aiConfigured: Boolean(data.aiConfigured ?? true),
         plan: data.plan,
       };
     }

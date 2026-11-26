@@ -12,15 +12,19 @@ import { setConsentCookie } from "@/lib/consent/server";
  *  Returns { ok: true } after setting a secure consent cookie.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Verify that the server is configured with a trusted origin.
-  const trustedOrigin = process.env.APP_ORIGIN;
-  if (!trustedOrigin) {
+  // Verify that the server is configured with a trusted origin (APP_ORIGIN or Render's RENDER_EXTERNAL_URL).
+  const rawOrigin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL;
+  if (!rawOrigin) {
     // Misconfiguration – fail closed.
     return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });
   }
 
+  const allowedOrigins = rawOrigin
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
   const requestOrigin = request.headers.get("origin");
-  if (!requestOrigin || requestOrigin !== trustedOrigin) {
+  if (!requestOrigin || !allowedOrigins.includes(requestOrigin)) {
     // Origin missing or does not match the trusted value.
     return NextResponse.json({ error: "Origin not allowed" }, { status: 403 });
   }

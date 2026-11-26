@@ -3,6 +3,8 @@
 **Date:** November 23, 2026
 **Role:** Senior TypeScript Backend Engineer & Environmental Data Specialist
 
+> **Current Production Note:** OpenAQ (`src/lib/providers/openaq.ts` and `OPENAQ_API_KEY`) was subsequently retired so the application operates cleanly without station-key setup blockers. Live air quality (`ESTIMATED`), hourly history/forecasts (`FORECAST`), weather/boundary-layer metrics, and city geocoding are served via **Open-Meteo** (`src/lib/providers/openmeteo.ts`). This log is preserved below as historical Milestone 1 context.
+
 ---
 
 ## 1. Executive Summary

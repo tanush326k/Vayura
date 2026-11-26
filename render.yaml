@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: vayura
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CONSENT_TOKEN_SECRET
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

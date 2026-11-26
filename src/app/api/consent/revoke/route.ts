@@ -9,14 +9,18 @@ import { clearConsentCookie } from "@/lib/consent/server";
  *  Returns { ok: true } after clearing the consent cookie.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const trustedOrigin = process.env.APP_ORIGIN;
-  if (!trustedOrigin) {
+  const rawOrigin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL;
+  if (!rawOrigin) {
     // Misconfiguration – fail closed.
     return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });
   }
 
+  const allowedOrigins = rawOrigin
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
   const requestOrigin = request.headers.get("origin");
-  if (!requestOrigin || requestOrigin !== trustedOrigin) {
+  if (!requestOrigin || !allowedOrigins.includes(requestOrigin)) {
     return NextResponse.json({ error: "Origin not allowed" }, { status: 403 });
   }
 

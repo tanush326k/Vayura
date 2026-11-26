@@ -2,14 +2,10 @@
  * VAYURA — Air Quality Intelligence Platform
  * src/app/api/air-quality/route.ts
  *
- * GET /api/air-quality
- * Retrieves real-time pollutant observations and computes deterministic Indian CPCB AQI.
- *
- * Query Parameters:
- * - lat: Latitude (optional if stationId provided)
- * - lon: Longitude (optional if stationId provided)
- * - stationId: Physical station identifier (optional if lat, lon provided)
- * - radius: Search radius in km for coordinate lookup (default 25)
+ * GET /api/air-quality?lat=<number>&lon=<number>
+ * Retrieves location-based atmospheric model air quality from Open-Meteo (CAMS / ECMWF)
+ * and computes CPCB-scale sub-indices strictly marked as dataType: "ESTIMATED"
+ * from trailing 24h / 8h model averages.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -17,106 +13,76 @@ import { calculateCPCBAQI } from "@/lib/aqi/cpcb";
 import { normalizeMeasurement } from "@/lib/aqi/normalize";
 import { NormalizedPollutantReading } from "@/lib/aqi/types";
 import { CACHE_TTL, defaultCache, generateCacheKey } from "@/lib/cache/cache-manager";
-import { AirQualityQuerySchema, StationMetadata, UnifiedObservation } from "@/lib/data/types";
-import { defaultOpenAQ } from "@/lib/providers/openaq";
+import { AirQualityQuerySchema } from "@/lib/data/types";
+import { defaultOpenMeteo } from "@/lib/providers/openmeteo";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const parsedQuery = AirQualityQuerySchema.safeParse({
-      lat: searchParams.get("lat") ?? undefined,
-      lon: searchParams.get("lon") ?? undefined,
-      stationId: searchParams.get("stationId") ?? undefined,
-      radius: searchParams.get("radius") ?? 25,
+      lat: searchParams.get("lat"),
+      lon: searchParams.get("lon"),
     });
 
     if (!parsedQuery.success) {
       return NextResponse.json(
         {
           success: false,
-          error: "Invalid query parameters",
+          error: "Valid latitude and longitude coordinates are required.",
           details: parsedQuery.error.format(),
         },
         { status: 400 }
       );
     }
 
-    const { lat, lon, stationId: queryStationId, radius } = parsedQuery.data;
+    const { lat, lon } = parsedQuery.data;
+    const cacheKey = generateCacheKey("aq:location", { lat, lon });
 
-    let targetStationId: string;
-    let stationInfo: StationMetadata | null = null;
-
-    // Step 1: Resolve station ID
-    if (queryStationId) {
-      targetStationId = queryStationId;
-    } else {
-      // Coordinate-based discovery: find nearest station
-      const stationsCacheKey = generateCacheKey("stations:nearest", { lat, lon, radius });
-      const nearbyStations = await defaultCache.getOrSet(
-        stationsCacheKey,
-        CACHE_TTL.STATIONS,
-        async () => {
-          return await defaultOpenAQ.getNearbyLocations(
-            { latitude: lat!, longitude: lon! },
-            radius
-          );
-        }
-      );
-
-      if (!nearbyStations || nearbyStations.length === 0) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "No active monitoring stations found within the specified radius.",
-            query: { lat, lon, radiusKm: radius },
-          },
-          { status: 404 }
-        );
-      }
-
-      // Pick nearest station
-      stationInfo = nearbyStations[0];
-      targetStationId = stationInfo.id;
-    }
-
-    // Step 2: Fetch real-time observations
-    const obsCacheKey = generateCacheKey("observations:station", { targetStationId });
-    const observations = await defaultCache.getOrSet(
-      obsCacheKey,
+    const locationAQ = await defaultCache.getOrSet(
+      cacheKey,
       CACHE_TTL.OBSERVATIONS,
       async () => {
-        return await defaultOpenAQ.getLatestMeasurements(targetStationId);
+        return await defaultOpenMeteo.getLocationAirQuality({
+          latitude: lat,
+          longitude: lon,
+        });
       }
     );
 
-    // Step 3: Normalize observations for CPCB calculation
+    // Normalize trailing 24h / 8h model averages for CPCB-scale evaluation
     const normalizedReadings: NormalizedPollutantReading[] = [];
-    for (const obs of observations) {
+    for (const avg of locationAQ.trailingAverages) {
       const norm = normalizeMeasurement({
-        pollutant: obs.pollutant,
-        concentration: obs.concentration,
-        unit: obs.unit,
-        averagingPeriodHours: obs.averagingPeriodHours,
-        dataAvailabilityHours: obs.dataAvailabilityHours,
+        pollutant: avg.pollutant,
+        concentration: avg.concentration,
+        unit: avg.unit,
+        averagingPeriodHours: avg.averagingPeriodHours,
+        dataAvailabilityHours: avg.dataAvailabilityHours,
       });
       if (norm) {
         normalizedReadings.push(norm);
       }
     }
 
-    // Step 4: Deterministic CPCB NAQI calculation
+    // Strictly mark calculated index as ESTIMATED (CAMS atmospheric model output)
     const aqiResult = calculateCPCBAQI(normalizedReadings, {
-      dataType: "OBSERVED",
-      timestamp: new Date().toISOString(),
+      dataType: "ESTIMATED",
+      timestamp: locationAQ.current.timestamp,
     });
 
     return NextResponse.json({
       success: true,
-      dataType: "OBSERVED",
-      station: stationInfo || { id: targetStationId, provider: "OpenAQ" },
-      observationsCount: observations.length,
-      observations,
+      dataType: "ESTIMATED",
+      provider: locationAQ.provider,
+      model: locationAQ.model,
+      coordinates: locationAQ.coordinates,
+      timezone: locationAQ.timezone,
+      elevation: locationAQ.elevation,
+      retrievalTimestamp: locationAQ.retrievalTimestamp,
+      current: locationAQ.current,
+      recentHourly: locationAQ.recentHourly,
       aqi: aqiResult,
+      attribution: locationAQ.attribution,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Internal server error";
@@ -124,11 +90,16 @@ export async function GET(request: NextRequest) {
     const isTimeout = message.includes("timed out");
 
     const status = isRateLimit ? 429 : isTimeout ? 504 : 502;
+    const friendlyMessage = isRateLimit
+      ? "Air quality service rate limit reached. Please wait a moment and try again."
+      : isTimeout
+        ? "Air quality data request timed out. Please try again."
+        : "Unable to retrieve air quality data for this location right now.";
 
     return NextResponse.json(
       {
         success: false,
-        error: message,
+        error: friendlyMessage,
       },
       { status }
     );

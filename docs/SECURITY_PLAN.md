@@ -3,6 +3,8 @@
 > **Project:** VAYURA — Everyday Air Intelligence
 > **Maintainer:** VAYURA Core Team
 > **Last Updated:** 2024-11-23
+>
+> **Current Implementation Note:** In the shipped application, user household profiles stay local in browser IndexedDB (`localStorage` fallback), consent gating uses stateless HMAC-SHA256 signed `HttpOnly` `SameSite=Strict` cookies (`vayura_consent`), and server telemetry/AI protection uses Zod validation, origin verification (`APP_ORIGIN` / `RENDER_EXTERNAL_URL`), in-memory caching, and sliding-window IP rate limiting—without external Supabase or Upstash Redis dependencies. The historical Milestone 0 threat-model plan is preserved below.
 
 ## Overview
 

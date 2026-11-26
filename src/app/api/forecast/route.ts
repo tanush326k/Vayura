@@ -64,11 +64,16 @@ export async function GET(request: NextRequest) {
     const isTimeout = message.includes("timed out");
 
     const status = isRateLimit ? 429 : isTimeout ? 504 : 502;
+    const userFriendlyMessage = isRateLimit
+      ? "Open-Meteo forecast API rate limit reached. Please wait a moment."
+      : isTimeout
+      ? "Open-Meteo forecast request timed out. Please try again."
+      : "Unable to retrieve atmospheric forecast.";
 
     return NextResponse.json(
       {
         success: false,
-        error: message,
+        error: userFriendlyMessage,
       },
       { status }
     );

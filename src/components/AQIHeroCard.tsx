@@ -1,168 +1,384 @@
 "use client";
 
 /**
- * VAYURA — Air Quality Intelligence Platform
+ * VAYURA — Environmental Intelligence Platform
  * src/components/AQIHeroCard.tsx
  *
- * Displays the current CPCB AQI prominently.
- * - Shows AQI only when the backend result status is SUCCESS and aqi is non-null.
- * - Uses the existing CPCB category and colour mapping (CPCB_CATEGORIES).
- * - Clearly distinguishes: loading, error, insufficient data, and valid readings.
- * - Does NOT perform AQI calculations; renders the backend result verbatim.
+ * Matte Dark Pine & Graphite Observatory Instrument:
+ * - Animated SVG dual-ring gauge on a 0–500 CPCB scale.
+ * - Explicitly marks Copernicus CAMS model estimates as distinct from physical sensors.
+ * - Independent error state with single-click retry button.
  */
 
-import type { CPCBAQIResult } from '@/lib/aqi/types';
-import { CPCB_CATEGORIES, POLLUTANT_REGISTRY } from '@/lib/aqi/types';
-import { MapPin, AlertTriangle, Activity } from 'lucide-react';
+import type { LocationAirQualityPayload } from "@/lib/data/types";
+import { CPCB_CATEGORIES, POLLUTANT_REGISTRY } from "@/lib/aqi/types";
+import { CATEGORY_PRESENTATION } from "@/lib/aqi/presentation";
+import AQIScale from "@/components/AQIScale";
+import { useGemini } from "@/components/GeminiProvider";
+import {
+  AlertTriangle,
+  Clock,
+  Wind,
+  Sun,
+  Gauge,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
 
 interface AQIHeroCardProps {
-  data: CPCBAQIResult | null;
+  payload: LocationAirQualityPayload | null;
   loading: boolean;
   error?: string;
+  locationName?: string;
+  onRetry?: () => void;
 }
 
-function LoadingSkeleton() {
+function SemiCircularGauge({
+  value,
+  swatchHex,
+  category,
+}: {
+  value: number;
+  swatchHex: string;
+  category: string;
+}) {
+  const clamped = Math.min(500, Math.max(0, value));
+  const pct = clamped / 500;
+  const r = 98;
+  const cx = 124;
+  const cy = 116;
+  const circumference = Math.PI * r;
+  const dashOffset = circumference * (1 - pct);
+
   return (
-    <div
-      role="status"
-      aria-label="Loading air quality data"
-      className="rounded-2xl border border-white/8 bg-white/4 p-8 text-center"
-    >
-      <div className="mx-auto h-4 w-28 rounded-lg bg-white/10 mb-6 animate-pulse" />
-      <div className="mx-auto h-24 w-28 rounded-2xl bg-white/10 mb-5 animate-pulse" />
-      <div className="mx-auto h-7 w-36 rounded-full bg-white/10 mb-3 animate-pulse" />
-      <div className="mx-auto h-4 w-56 rounded-lg bg-white/10 animate-pulse" />
+    <div className="relative flex flex-col items-center justify-center">
+      <svg
+        viewBox="0 0 248 142"
+        className="w-60 sm:w-68 h-auto overflow-visible"
+        role="img"
+        aria-label={`Estimated Model AQI gauge showing ${value}, ${category}`}
+      >
+        {/* Subtle inner technical ring */}
+        <path
+          d={`M ${cx - 80} ${cy} A 80 80 0 0 1 ${cx + 80} ${cy}`}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth={1.5}
+          strokeDasharray="3 5"
+        />
+        {/* Background track */}
+        <path
+          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+          fill="none"
+          stroke="rgba(255,255,255,0.11)"
+          strokeWidth={14}
+          strokeLinecap="round"
+        />
+        {/* Active progress arc */}
+        <path
+          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+          fill="none"
+          stroke={swatchHex}
+          strokeWidth={14}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          style={{ transition: "stroke-dashoffset 850ms cubic-bezier(0.16, 1, 0.3, 1)" }}
+        />
+        <text x={cx - r} y={cy + 20} fontSize={10} fill="#9AB8AE" textAnchor="middle" fontFamily="monospace">
+          0
+        </text>
+        <text x={cx + r} y={cy + 20} fontSize={10} fill="#9AB8AE" textAnchor="middle" fontFamily="monospace">
+          500
+        </text>
+      </svg>
+
+      {/* Center Readout */}
+      <div className="absolute bottom-3 flex flex-col items-center text-center">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-[#9AB8AE]">
+          Model AQI
+        </span>
+        <span
+          className="text-5xl sm:text-6xl font-black font-mono tracking-tight tabular-nums leading-none mt-0.5"
+          style={{ color: swatchHex }}
+        >
+          {value}
+        </span>
+      </div>
     </div>
   );
 }
 
-export default function AQIHeroCard({ data, loading, error }: AQIHeroCardProps) {
-  if (loading) return <LoadingSkeleton />;
+export default function AQIHeroCard({
+  payload,
+  loading,
+  error,
+  locationName,
+  onRetry,
+}: AQIHeroCardProps) {
+  const { openDrawer } = useGemini();
 
-  if (error) {
+  if (loading && !payload) {
     return (
-      <div
-        role="alert"
-        className="rounded-2xl border border-red-500/20 bg-red-500/8 p-8 text-center"
+      <section
+        aria-label="Loading air quality visualization"
+        className="surface-matte-dark rounded-3xl p-8 sm:p-10 animate-pulse text-[#F3EFE6]"
       >
-        <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-3" />
-        <p className="text-red-300 font-semibold">Could not load air quality data</p>
-        <p className="mt-1.5 text-sm text-red-400/70">{error}</p>
-        <p className="mt-3 text-xs text-red-400/50">
-          This may be due to a slow data provider. The page will retry automatically.
-        </p>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="rounded-2xl border border-white/8 bg-white/3 p-10 text-center">
-        <div className="w-14 h-14 rounded-full bg-white/6 flex items-center justify-center mx-auto mb-4">
-          <MapPin className="w-6 h-6 text-white/30" />
+        <div className="flex flex-col md:flex-row items-center justify-between gap-8">
+          <div className="w-60 h-36 rounded-2xl bg-white/10" />
+          <div className="flex-1 space-y-3 w-full">
+            <div className="h-5 w-40 rounded-full bg-white/10" />
+            <div className="h-8 w-64 rounded-lg bg-white/10" />
+            <div className="h-4 w-full max-w-md rounded bg-white/10" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-16 rounded-2xl bg-white/10" />
+              ))}
+            </div>
+          </div>
         </div>
-        <p className="text-white/40 font-medium">Select a monitoring station</p>
-        <p className="mt-1 text-sm text-white/25">
-          Your nearest stations will appear above once location access is granted.
-        </p>
-      </div>
+      </section>
     );
   }
 
-  // Non-success statuses
-  if (data.status !== 'SUCCESS' || data.aqi === null || data.category === null) {
+  if (error && !payload) {
     return (
-      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/6 p-8 text-center">
-        <Activity className="w-7 h-7 text-amber-400 mx-auto mb-3" />
-        <p className="text-amber-300 font-semibold">AQI Unavailable</p>
-        <p className="mt-2 text-sm text-amber-400/70">{data.message}</p>
-        <p className="mt-2 text-xs text-amber-400/50">
-          Status: <span className="font-mono">{data.status}</span>
-          {' · '}{data.availablePollutantsCount} pollutant
-          {data.availablePollutantsCount !== 1 ? 's' : ''} available
-        </p>
-        <p className="mt-2 text-xs text-amber-400/40">
-          Calculated at{' '}
-          <time dateTime={data.timestamp}>{new Date(data.timestamp).toLocaleString()}</time>
-        </p>
-      </div>
+      <section
+        role="alert"
+        className="surface-matte-dark rounded-3xl p-8 text-center text-[#F3EFE6] space-y-3"
+      >
+        <AlertTriangle className="w-8 h-8 text-[#FBBF24] mx-auto" />
+        <h3 className="text-base font-bold text-white">
+          Air Quality Snapshot Temporarily Unavailable
+        </h3>
+        <p className="text-xs sm:text-sm text-[#C5D6CF] max-w-md mx-auto">{error}</p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="btn-tactile inline-flex items-center gap-2 rounded-xl bg-[#0F5142] hover:bg-[#176D59] border border-[#8CE0C4]/30 px-4 py-2 text-xs font-semibold text-white"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Air Quality</span>
+          </button>
+        )}
+      </section>
     );
   }
 
-  const catInfo = CPCB_CATEGORIES[data.category];
-  const dominantLabel =
-    data.dominantPollutant !== null
-      ? POLLUTANT_REGISTRY[data.dominantPollutant]?.formula ?? data.dominantPollutant
+  if (!payload) {
+    return (
+      <section className="surface-matte-dark rounded-3xl p-8 sm:p-10 text-center text-[#F3EFE6]">
+        <Gauge className="w-8 h-8 text-[#8CE0C4] mx-auto mb-3 opacity-85" />
+        <h3 className="text-base font-bold text-white">Choose a Region Above</h3>
+        <p className="mt-1 text-sm text-[#9AB8AE] max-w-md mx-auto">
+          Select an Indian city or enable GPS to initialize atmospheric air quality modeling.
+        </p>
+      </section>
+    );
+  }
+
+  const { aqi, current, elevation, timezone } = payload;
+  const hasCpcbEstimate =
+    aqi.status === "SUCCESS" && aqi.aqi !== null && aqi.category !== null;
+
+  const category = hasCpcbEstimate ? aqi.category! : null;
+  const pres = category ? CATEGORY_PRESENTATION[category] : null;
+  const catInfo = category ? CPCB_CATEGORIES[category] : null;
+
+  const dominantMeta =
+    aqi.dominantPollutant !== null
+      ? POLLUTANT_REGISTRY[aqi.dominantPollutant]
       : null;
 
-  // Convert hex to rgba for glass glow
-  const glowColor = catInfo.colorHex + '22';
-
   return (
-    <article
-      aria-label={`Current AQI: ${data.aqi}, ${data.category}`}
-      className="rounded-2xl border p-8 relative overflow-hidden"
-      style={{
-        borderColor: catInfo.colorHex + '40',
-        background: `radial-gradient(ellipse at 50% 0%, ${catInfo.colorHex}12 0%, transparent 70%), rgba(255,255,255,0.03)`,
-      }}
+    <section
+      aria-label="Primary air quality visualization"
+      className="surface-matte-dark rounded-3xl p-6 sm:p-8 lg:p-10 relative overflow-hidden text-[#F3EFE6]"
     >
-      {/* Subtle top glow */}
-      <div
-        className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 rounded-full blur-sm"
-        style={{ backgroundColor: catInfo.colorHex }}
-        aria-hidden="true"
-      />
+      {/* Inline subtle warning if refresh failed while showing cached last snapshot */}
+      {error && (
+        <div className="mb-4 rounded-2xl bg-[#FBF4E0]/10 border border-[#FBBF24]/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-[#FDE68A]">
+          <span>Showing previous snapshot — refresh failed: {error}</span>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="font-semibold underline">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
-      <div className="text-center">
-        <p className="text-xs font-semibold uppercase tracking-widest text-white/40 mb-5">
-          Current AQI · CPCB NAQI
-        </p>
+      {/* Top Status & Provenance Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-6 border-b border-white/10">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold text-[#A7DFCD]">
+            <Sparkles className="w-3 h-3" />
+            <span>CAMS Atmospheric Model Estimate</span>
+          </span>
+          <span className="text-xs text-[#B5C8C1]">
+            {locationName ? `${locationName} · ` : ""}
+            CPCB-scale calculation from trailing 24h/8h modeled averages
+          </span>
+        </div>
 
-        {/* AQI number */}
-        <p
-          className="text-8xl font-black leading-none mb-4 tabular-nums"
-          style={{ color: catInfo.colorHex }}
-          aria-label={`AQI ${data.aqi}`}
-        >
-          {data.aqi}
-        </p>
-
-        {/* Category badge */}
-        <span
-          className="inline-block rounded-full px-5 py-1.5 text-sm font-bold text-white shadow-lg"
-          style={{ backgroundColor: catInfo.colorHex, boxShadow: `0 4px 20px ${catInfo.colorHex}50` }}
-        >
-          {data.category}
-        </span>
-
-        {/* Health impact */}
-        <p className="mt-4 text-sm text-white/50 max-w-xs mx-auto leading-relaxed">
-          {catInfo.healthImpact}
-        </p>
-
-        {/* Dominant pollutant */}
-        {dominantLabel !== null && (
-          <p className="mt-3 text-sm text-white/40">
-            Dominant pollutant:{' '}
-            <span className="font-semibold text-white/70">{dominantLabel}</span>
-          </p>
-        )}
-
-        {/* Quality flags */}
-        {data.hasFlaggedReadings && data.flaggedPollutants.length > 0 && (
-          <p className="mt-3 text-xs text-amber-400/80 flex items-center justify-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            Flagged readings: {data.flaggedPollutants.join(', ')}
-          </p>
-        )}
-
-        {/* Timestamp */}
-        <p className="mt-5 text-[10px] text-white/25">
-          AQI calculated at{' '}
-          <time dateTime={data.timestamp}>{new Date(data.timestamp).toLocaleString()}</time>
-        </p>
+        <div className="flex items-center gap-3 text-xs text-[#9AB8AE]">
+          {elevation !== undefined && (
+            <span className="hidden sm:inline font-mono text-[11px]">
+              Elev. {Math.round(elevation)} m
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" />
+            <time dateTime={current.timestamp}>
+              {new Date(current.timestamp).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </time>
+            {timezone ? <span className="hidden md:inline opacity-75">({timezone})</span> : null}
+          </span>
+        </div>
       </div>
-    </article>
+
+      {/* Main Split Observatory Centerpiece */}
+      <div className="py-7 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        {/* Left: Semi-Circular AQI Gauge */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-center lg:border-r lg:border-white/10 lg:pr-8">
+          {hasCpcbEstimate && pres ? (
+            <>
+              <SemiCircularGauge
+                value={aqi.aqi!}
+                swatchHex={pres.swatchHex}
+                category={category!}
+              />
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-2 rounded-full px-4 py-1 text-sm font-bold border"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                    color: "#F7F4EC",
+                    borderColor: pres.swatchHex,
+                  }}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: pres.swatchHex }}
+                  />
+                  {category}
+                </span>
+                {dominantMeta && (
+                  <p className="text-xs text-[#C5D6CF]">
+                    Primary driver:{" "}
+                    <strong className="font-semibold text-white">
+                      {dominantMeta.formula}
+                    </strong>{" "}
+                    ({dominantMeta.name})
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="py-6 text-center">
+              <p className="text-sm font-semibold text-white">
+                CPCB-Scale Estimate Unavailable
+              </p>
+              <p className="mt-1 text-xs text-[#9AB8AE] max-w-xs">{aqi.message}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Narrative Summary + Reference Atmospheric Indicators */}
+        <div className="lg:col-span-7 space-y-6">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#8CE0C4]">
+              Current Ambient Assessment
+            </p>
+            <h3 className="font-editorial text-2xl sm:text-3xl text-[#F7F4EC] mt-1 leading-snug">
+              {catInfo
+                ? catInfo.healthImpact
+                : "Instantaneous model concentrations are shown below."}
+            </h3>
+            <p className="mt-2 text-xs text-[#9AB8AE] leading-relaxed">
+              Derived from Open-Meteo Copernicus (CAMS) chemical modeling — clearly distinct from
+              physical ground monitoring station instruments.
+            </p>
+            {hasCpcbEstimate && (
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDrawer({
+                      initialPrompt: `Why is the modeled air quality in ${
+                        locationName ?? "this location"
+                      } currently ${category} (Model AQI ${aqi.aqi})${
+                        dominantMeta ? ` driven by ${dominantMeta.formula}` : ""
+                      }? Explain the likely atmospheric and emission factors.`,
+                    })
+                  }
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#0F5142] hover:bg-[#176D59] border border-[#8CE0C4]/30 px-4 py-2 text-xs font-semibold text-[#F7F4EC]"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#8CE0C4]" />
+                  <span>Ask Gemini Why AQI Is {aqi.aqi}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Secondary Environmental Indicators Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
+              <div className="text-[11px] font-medium text-[#B5C8C1] flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5 text-[#8CE0C4]" />
+                <span>US EPA AQI</span>
+              </div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-white tabular-nums">
+                {current.usAqi !== null ? Math.round(current.usAqi) : "—"}
+              </div>
+              <div className="text-[10px] text-[#8DA89F]">Hourly model</div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
+              <div className="text-[11px] font-medium text-[#B5C8C1] flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5 text-[#8CE0C4]" />
+                <span>European AQI</span>
+              </div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-white tabular-nums">
+                {current.europeanAqi !== null ? Math.round(current.europeanAqi) : "—"}
+              </div>
+              <div className="text-[10px] text-[#8DA89F]">EAQI scale</div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
+              <div className="text-[11px] font-medium text-[#B5C8C1] flex items-center gap-1">
+                <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
+                <span>UV Index</span>
+              </div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-white tabular-nums">
+                {current.uvIndex !== null ? current.uvIndex.toFixed(1) : "—"}
+              </div>
+              <div className="text-[10px] text-[#8DA89F]">Solar UV</div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
+              <div className="text-[11px] font-medium text-[#B5C8C1] flex items-center gap-1">
+                <Wind className="w-3.5 h-3.5 text-[#B5C8C1]" />
+                <span>Surface Dust</span>
+              </div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-white tabular-nums">
+                {current.dust !== null ? current.dust.toFixed(1) : "—"}
+              </div>
+              <div className="text-[10px] text-[#8DA89F]">µg/m³</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Integrated CPCB Scale Spectrum */}
+      {hasCpcbEstimate && (
+        <div className="pt-5 border-t border-white/10">
+          <AQIScale data={aqi} dark />
+        </div>
+      )}
+    </section>
   );
 }

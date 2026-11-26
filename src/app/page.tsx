@@ -1,320 +1,536 @@
 "use client";
-import { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
-import { Wind, Leaf, Shield, Zap, ChevronRight, AlertTriangle, Check, X } from 'lucide-react';
-import { loadConsent, saveConsent, clearConsent } from '@/lib/consent/storage';
-import { loadProfile } from '@/lib/household/storage';
-import { buildPlanRequestPayload, requestHouseholdPlan } from '@/lib/gemini/planClient';
-import type { GeminiPlanResponse } from '@/lib/gemini/schema';
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import HouseholdAdvisory from "@/components/HouseholdAdvisory";
+import { useGemini } from "@/components/GeminiProvider";
+import { CATEGORY_PRESENTATION } from "@/lib/aqi/presentation";
+import { ALL_KNOWLEDGE_ARTICLES } from "@/lib/knowledge";
+import { coordCacheKey, getClientCached, setClientCached } from "@/lib/cache/clientSessionCache";
+import type { LocationAirQualityPayload, LocationWeatherPayload } from "@/lib/data/types";
+import {
+  ArrowRight,
+  Compass,
+  CalendarRange,
+  BookOpen,
+  Sparkles,
+  Thermometer,
+  Droplets,
+  Wind,
+  Layers,
+  Send,
+  Loader2,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
+
+const FEATURED_CITIES = [
+  { name: "New Delhi", region: "Delhi, India", lat: 28.6139, lon: 77.209 },
+  { name: "Hyderabad", region: "Telangana, India", lat: 17.385, lon: 78.4867 },
+  { name: "Mumbai", region: "Maharashtra, India", lat: 19.076, lon: 72.8777 },
+  { name: "Bengaluru", region: "Karnataka, India", lat: 12.9716, lon: 77.5946 },
+  { name: "Kolkata", region: "West Bengal, India", lat: 22.5726, lon: 88.3639 },
+  { name: "Chennai", region: "Tamil Nadu, India", lat: 13.0827, lon: 80.2707 },
+];
+
+const FEATURED_GUIDES = [
+  {
+    slug: "pm25-and-pm10",
+    tag: "Air Pollution",
+    title: "PM2.5 & PM10: Why Particle Diameter Governs Exposure",
+    desc: "Compare fine combustion aerosols with coarse road & construction dust across CPCB standards.",
+  },
+  {
+    slug: "fog-mist-and-haze",
+    tag: "Atmosphere",
+    title: "Fog, Mist & Haze: Water Droplets vs. Dry Aerosols",
+    desc: "How WMO visibility thresholds and humidity separate pure morning mist from pollution haze.",
+  },
+  {
+    slug: "diwali-fireworks-pollution",
+    tag: "Indian Sources",
+    title: "Diwali Fireworks & Autumn Inversion Plumes",
+    desc: "Why festive pyrotechnics combine with calm nocturnal boundary layers to trap particulates.",
+  },
+  {
+    slug: "air-act-1981",
+    tag: "Indian Law",
+    title: "Air Act 1981, EPA 1986, CPCB & NCAP Explained",
+    desc: "Understand India's statutory clean air governance, State Boards, and citizen roles.",
+  },
+];
+
+const STARTER_PROMPTS = [
+  "What is the difference between mist, fog, haze, and smog?",
+  "Why does temperature inversion trap winter pollution?",
+  "How does India's National Clean Air Programme (NCAP) work?",
+  "How does Diwali affect urban particulate pollution?",
+];
 
 export default function HomePage() {
-  const [consent, setConsent] = useState<boolean | null>(null);
-  const [serverConsent, setServerConsent] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [planResult, setPlanResult] = useState<{ plan: GeminiPlanResponse; isFallback: boolean } | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { openDrawer } = useGemini();
+  const [selectedCityIdx, setSelectedCityIdx] = useState(0);
+  const [aqSnap, setAqSnap] = useState<LocationAirQualityPayload | null>(null);
+  const [weatherSnap, setWeatherSnap] = useState<LocationWeatherPayload | null>(null);
+  const [snapLoading, setSnapLoading] = useState(true);
+  const [quickQuestion, setQuickQuestion] = useState("");
+
+  const activeCity = FEATURED_CITIES[selectedCityIdx] ?? FEATURED_CITIES[0]!;
 
   useEffect(() => {
-    (async () => {
-      try {
-        const loaded = await loadConsent();
-        setConsent(loaded);
-      } catch (e) {
-        console.error('Failed to load consent:', e);
-        setConsent(null);
-      }
-    })();
-  }, []);
+    const aqKey = coordCacheKey("aq", activeCity.lat, activeCity.lon);
+    const wxKey = coordCacheKey("wx", activeCity.lat, activeCity.lon);
+    const cachedAq = getClientCached<LocationAirQualityPayload>(aqKey);
+    const cachedWx = getClientCached<LocationWeatherPayload>(wxKey);
 
-  const executePlanning = useCallback(async () => {
-    if (loading) return;
-    setLoading(true);
-    setErrorMessage(null);
-    try {
-      const profile = await loadProfile();
-      const payload = buildPlanRequestPayload(profile);
-      const result = await requestHouseholdPlan(payload);
-      if (result.success) {
-        setPlanResult({ plan: result.plan, isFallback: result.isFallback });
-      } else {
-        if (result.errorType === 'CONSENT_REQUIRED') {
-          setServerConsent(false);
-          setConsent(null);
-        }
-        setErrorMessage(result.message);
-      }
-    } catch {
-      setErrorMessage('An unexpected error occurred. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [loading]);
-
-  const handleAskGemini = async () => {
-    if (serverConsent) {
-      await executePlanning();
-    } else {
-      setShowModal(true);
-    }
-  };
-
-  const handleAllow = async () => {
-    try {
-      await saveConsent(true);
-      const res = await fetch('/api/consent/register', { method: 'POST', credentials: 'include' });
-      if (res.ok) {
-        setConsent(true);
-        setServerConsent(true);
-      } else {
-        try { await clearConsent(); } catch {}
-        setConsent(null);
-        setServerConsent(false);
-        setErrorMessage('Consent registration failed. Please try again.');
-        return;
-      }
-    } catch {
-      try { await clearConsent(); } catch {}
-      setConsent(null);
-      setServerConsent(false);
-      setErrorMessage('Consent registration failed due to a network error.');
+    if (cachedAq && cachedWx) {
+      setAqSnap(cachedAq);
+      setWeatherSnap(cachedWx);
+      setSnapLoading(false);
       return;
-    } finally {
-      setShowModal(false);
     }
-    await executePlanning();
-  };
 
-  const handleRevoke = async () => {
-    setServerConsent(false);
-    setConsent(null);
-    setPlanResult(null);
-    setErrorMessage(null);
-    try { await clearConsent(); } catch {}
-    try {
-      const res = await fetch('/api/consent/revoke', { method: 'POST', credentials: 'include' });
-      if (!res.ok) setErrorMessage('Server revocation failed; consent may still be active on the server.');
-    } catch {
-      setErrorMessage('Server revocation request failed.');
-    }
-  };
+    const controller = new AbortController();
+    setSnapLoading(true);
+    Promise.all([
+      fetch(`/api/air-quality?lat=${activeCity.lat}&lon=${activeCity.lon}`, {
+        signal: controller.signal,
+      }).then((r) => r.json()),
+      fetch(`/api/weather?lat=${activeCity.lat}&lon=${activeCity.lon}`, {
+        signal: controller.signal,
+      }).then((r) => r.json()),
+    ])
+      .then(([aq, wx]) => {
+        if (controller.signal.aborted) return;
+        if (aq?.success) {
+          setClientCached(aqKey, aq, 180_000);
+          setAqSnap(aq);
+        } else {
+          setAqSnap(null);
+        }
+        if (wx?.success) {
+          setClientCached(wxKey, wx, 180_000);
+          setWeatherSnap(wx);
+        } else {
+          setWeatherSnap(null);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setAqSnap(null);
+          setWeatherSnap(null);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSnapLoading(false);
+      });
+    return () => controller.abort();
+  }, [activeCity.lat, activeCity.lon]);
 
-  const confidenceBadgeClass = (confidence: string) => {
-    if (confidence === 'high') return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-    if (confidence === 'medium') return 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
-    return 'bg-slate-500/20 text-slate-300 border border-slate-500/30';
+  const aqiVal = aqSnap?.aqi?.aqi ?? null;
+  const aqiCat = aqSnap?.aqi?.category ?? null;
+  const aqiPres = aqiCat ? CATEGORY_PRESENTATION[aqiCat] : null;
+
+  const handleQuickAsk = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickQuestion.trim()) return;
+    const q = quickQuestion.trim();
+    setQuickQuestion("");
+    openDrawer({ initialPrompt: q });
   };
 
   return (
-    <main className="min-h-screen bg-[#060d1f] text-white overflow-x-hidden">
-      {/* Atmospheric gradient background */}
-      <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#060d1f] via-[#0d1a3a] to-[#060d1f]" />
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl" />
-        <div className="absolute top-1/3 right-1/4 w-80 h-80 bg-cyan-500/8 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 left-1/3 w-72 h-72 bg-violet-600/8 rounded-full blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.03]"
-          style={{
-            backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
+    <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
+      <Navbar />
 
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {/* Nav */}
-        <nav className="flex items-center justify-between px-6 py-5 max-w-6xl mx-auto w-full">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
-              <Wind className="w-4 h-4 text-white" strokeWidth={2.5} />
+      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-16">
+        {/* 1. Hero & Live Atmospheric Observatory */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center animate-fade-up">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#146E5A]/30 border border-[#7CE0C3]/35 px-3.5 py-1 text-xs font-semibold text-[#7CE0C3]">
+              <span className="w-2 h-2 rounded-full bg-[#7CE0C3] animate-pulse-soft" />
+              <span>India-First Environmental Intelligence</span>
             </div>
-            <span className="text-lg font-bold tracking-tight">VAYURA</span>
-          </div>
-          <div className="flex items-center gap-3">
-            {consent && (
-              <span className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Data consent active
-              </span>
-            )}
-            <Link
-              href="/dashboard"
-              className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 px-4 py-1.5 text-sm font-medium text-white/90 transition-all duration-200"
-            >
-              Dashboard
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </nav>
 
-        {/* Hero */}
-        <section className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center max-w-4xl mx-auto w-full">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full bg-indigo-500/15 border border-indigo-500/25 px-4 py-1.5 text-sm font-medium text-indigo-300 mb-8 animate-fade-slide-up">
-            <Leaf className="w-3.5 h-3.5" />
-            Everyday Air Intelligence · CPCB NAQI Engine
-          </div>
+            <h1 className="font-editorial text-5xl sm:text-6xl tracking-tight text-[#F3EFE6] leading-[1.06]">
+              See the air clearly,{" "}
+              <span className="text-[#7CE0C3] italic">from atmospheric physics to daily action.</span>
+            </h1>
 
-          {/* Title */}
-          <h1 className="text-6xl sm:text-7xl font-black tracking-tight mb-4 animate-fade-slide-up" style={{ animationDelay: '0.05s' }}>
-            <span className="bg-gradient-to-r from-white via-indigo-200 to-cyan-300 bg-clip-text text-transparent">
-              Breathe with
-            </span>
-            <br />
-            <span className="bg-gradient-to-r from-cyan-300 via-indigo-300 to-violet-300 bg-clip-text text-transparent">
-              clarity.
-            </span>
-          </h1>
+            <p className="text-base sm:text-lg text-[#B6CBC3] leading-relaxed max-w-2xl">
+              Vayura connects live Copernicus atmospheric air-quality modeling, meteorological
+              mixing-layer stability, India-focused environmental literacy, and streaming Gemini AI
+              into one coherent platform.
+            </p>
 
-          <p className="text-lg text-white/50 max-w-xl mb-10 leading-relaxed animate-fade-slide-up" style={{ animationDelay: '0.1s' }}>
-            Real-time Indian CPCB AQI from ground station observations — no estimates, no guesswork.
-            Household-aware recommendations powered by Gemini AI.
-          </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                href={`/dashboard?lat=${activeCity.lat}&lon=${activeCity.lon}&name=${encodeURIComponent(
+                  activeCity.name
+                )}`}
+                className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-[#7CE0C3] hover:bg-[#9BE9D3] px-6 py-3.5 text-sm font-bold text-[#07120F] shadow-md"
+              >
+                <span>Open Live Observatory</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
 
-          {/* CTA buttons */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 mb-12 animate-fade-slide-up" style={{ animationDelay: '0.15s' }}>
-            <Link
-              href="/dashboard"
-              className="group flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all duration-200 hover:shadow-indigo-500/40 hover:scale-[1.02]"
-            >
-              <Wind className="w-4 h-4" />
-              View Live Dashboard
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-            <button
-              onClick={handleAskGemini}
-              disabled={loading}
-              className="flex items-center gap-2 rounded-full bg-white/8 hover:bg-white/12 border border-white/12 px-6 py-3 text-sm font-semibold text-white/90 transition-all duration-200 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed animate-pulse-glow"
-            >
-              <Zap className="w-4 h-4 text-amber-400" />
-              {loading ? 'Generating insights…' : 'Ask Gemini AI'}
-            </button>
-          </div>
+              <Link
+                href="/assistant"
+                className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-[#146E5A]/45 hover:bg-[#146E5A]/70 border border-[#7CE0C3]/35 px-5 py-3.5 text-sm font-semibold text-[#F3EFE6]"
+              >
+                <Sparkles className="w-4 h-4 text-[#7CE0C3]" />
+                <span>Ask Gemini AI</span>
+              </Link>
 
-          {/* Error banner */}
-          {errorMessage && (
-            <div className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-300 mb-6 max-w-md text-left animate-fade-slide-up">
-              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{errorMessage}</span>
+              <Link
+                href="/knowledge"
+                className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-white/[0.06] hover:bg-white/[0.13] border border-white/15 px-5 py-3.5 text-sm font-semibold text-[#F3EFE6]"
+              >
+                <BookOpen className="w-4 h-4 text-[#D6945C]" />
+                <span>Knowledge Centre</span>
+              </Link>
             </div>
-          )}
 
-          {/* Feature pills */}
-          <div className="flex flex-wrap justify-center gap-2 mb-12 animate-fade-slide-up" style={{ animationDelay: '0.2s' }}>
-            {[
-              { icon: Shield, text: 'Official CPCB breakpoints' },
-              { icon: Leaf, text: 'PM2.5 · PM10 · NO₂ · SO₂ · O₃ · CO' },
-              { icon: Zap, text: '48-hour model forecast' },
-            ].map(({ icon: Icon, text }) => (
-              <span key={text} className="flex items-center gap-1.5 text-xs text-white/40 bg-white/4 border border-white/8 rounded-full px-3 py-1.5">
-                <Icon className="w-3 h-3 text-indigo-400" />
-                {text}
-              </span>
-            ))}
-          </div>
-
-          {/* Plan results */}
-          {planResult && (
-            <div className="w-full max-w-lg glass rounded-2xl p-5 text-left animate-fade-slide-up">
-              <div className="flex items-center gap-2 mb-4">
-                <Zap className="w-4 h-4 text-amber-400" />
-                <h2 className="text-sm font-semibold text-white/90">Gemini Recommendations</h2>
-                {planResult.isFallback && (
-                  <span className="ml-auto text-[10px] text-white/40 bg-white/6 border border-white/10 rounded-full px-2 py-0.5">
-                    Deterministic fallback
-                  </span>
-                )}
+            {/* Key Value Proposition Strip */}
+            <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#B6CBC3]">
+              <div className="surface-inset rounded-2xl px-3.5 py-2.5 flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#7CE0C3] shrink-0" />
+                <span>Transparent CPCB-scale modeling</span>
               </div>
-              <ul className="space-y-2.5">
-                {planResult.plan.recommendations.map((rec, i) => (
-                  <li key={i} className="rounded-xl bg-white/5 border border-white/8 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-medium text-white/90">{rec.action}</span>
-                      <span className={`text-[10px] font-semibold rounded-full px-2 py-0.5 shrink-0 ${confidenceBadgeClass(rec.confidence)}`}>
-                        {rec.confidence}
+              <div className="surface-inset rounded-2xl px-3.5 py-2.5 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#7CE0C3] shrink-0" />
+                <span>Streaming Gemini AI companion</span>
+              </div>
+              <div className="surface-inset rounded-2xl px-3.5 py-2.5 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#7CE0C3] shrink-0" />
+                <span>Ephemeral, consent-gated plans</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Live Observatory Preview Card */}
+          <div className="lg:col-span-5">
+            <div className="surface-matte-dark rounded-3xl p-6 space-y-5 relative overflow-hidden">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-[#829D94] flex items-center gap-1.5">
+                  <MapPin className="w-3 h-3 text-[#7CE0C3]" />
+                  <span>Live Atmospheric Model Preview</span>
+                </span>
+                <span className="rounded-full bg-white/10 border border-white/10 px-2.5 py-0.5 text-[10px] font-mono text-[#B6CBC3]">
+                  CAMS · Not a Sensor
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {FEATURED_CITIES.map((city, idx) => (
+                  <button
+                    key={city.name}
+                    type="button"
+                    onClick={() => setSelectedCityIdx(idx)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all border ${
+                      idx === selectedCityIdx
+                        ? "bg-[#F3EFE6] text-[#07120F] border-[#F3EFE6]"
+                        : "bg-white/[0.06] text-[#B6CBC3] border-white/10 hover:bg-white/[0.14]"
+                    }`}
+                  >
+                    {city.name}
+                  </button>
+                ))}
+              </div>
+
+              {snapLoading ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#829D94]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#7CE0C3]" />
+                  <span>Syncing atmospheric model for {activeCity.name}…</span>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-end justify-between gap-4 border-b border-white/10 pb-4">
+                    <div>
+                      <p className="text-xs text-[#829D94]">{activeCity.region}</p>
+                      <h2 className="font-editorial text-3xl text-white leading-tight">
+                        {activeCity.name}
+                      </h2>
+                      <p className="text-[11px] text-[#B6CBC3] mt-1">
+                        {aqiCat
+                          ? `CPCB-scale estimate: ${aqiCat}`
+                          : "Instantaneous model profile"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase tracking-wider text-[#829D94] block">
+                        Model AQI
+                      </span>
+                      <span
+                        className="text-5xl font-black font-mono tabular-nums leading-none"
+                        style={{ color: aqiPres ? aqiPres.swatchHex : "#7CE0C3" }}
+                      >
+                        {aqiVal ?? "—"}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-white/50">{rec.description}</p>
-                  </li>
-                ))}
-              </ul>
-              {planResult.plan.notes && (
-                <p className="mt-3 text-xs text-white/35 italic">{planResult.plan.notes}</p>
-              )}
-            </div>
-          )}
+                  </div>
 
-          {/* Consent status */}
-          {consent !== null && (
-            <div className="flex items-center gap-2 mt-4 text-xs text-white/35 animate-fade-slide-up" style={{ animationDelay: '0.25s' }}>
-              {consent ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Data consent granted</span>
-                  <button
-                    onClick={handleRevoke}
-                    className="ml-2 text-white/25 hover:text-white/50 underline transition-colors"
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="surface-inset rounded-2xl p-3">
+                      <span className="text-[10px] text-[#829D94] flex items-center gap-1">
+                        <Thermometer className="w-3 h-3 text-[#D6945C]" />
+                        Temperature
+                      </span>
+                      <div className="font-mono font-bold text-sm mt-1 text-[#F3EFE6]">
+                        {weatherSnap?.current?.temperatureC !== null &&
+                        weatherSnap?.current?.temperatureC !== undefined
+                          ? `${weatherSnap.current.temperatureC.toFixed(1)}°C`
+                          : "—"}
+                      </div>
+                    </div>
+
+                    <div className="surface-inset rounded-2xl p-3">
+                      <span className="text-[10px] text-[#829D94] flex items-center gap-1">
+                        <Droplets className="w-3 h-3 text-[#7CE0C3]" />
+                        Humidity
+                      </span>
+                      <div className="font-mono font-bold text-sm mt-1 text-[#F3EFE6]">
+                        {weatherSnap?.current?.relativeHumidityPct !== null &&
+                        weatherSnap?.current?.relativeHumidityPct !== undefined
+                          ? `${Math.round(weatherSnap.current.relativeHumidityPct)}% RH`
+                          : "—"}
+                      </div>
+                    </div>
+
+                    <div className="surface-inset rounded-2xl p-3">
+                      <span className="text-[10px] text-[#829D94] flex items-center gap-1">
+                        <Wind className="w-3 h-3 text-[#7CE0C3]" />
+                        Wind &amp; PM2.5
+                      </span>
+                      <div className="font-mono font-bold text-sm mt-1 text-[#F3EFE6]">
+                        {weatherSnap?.current?.windSpeedKmh !== null &&
+                        weatherSnap?.current?.windSpeedKmh !== undefined
+                          ? `${weatherSnap.current.windSpeedKmh.toFixed(0)} km/h`
+                          : "—"}{" "}
+                        ·{" "}
+                        {aqSnap?.current?.pollutants?.PM25 !== undefined
+                          ? `${aqSnap.current.pollutants.PM25.toFixed(0)} µg/m³`
+                          : "—"}
+                      </div>
+                    </div>
+
+                    <div className="surface-inset rounded-2xl p-3">
+                      <span className="text-[10px] text-[#829D94] flex items-center gap-1">
+                        <Layers className="w-3 h-3 text-[#7CE0C3]" />
+                        Mixing Layer
+                      </span>
+                      <div className="font-mono font-bold text-sm mt-1 text-[#7CE0C3]">
+                        {weatherSnap?.current?.boundaryLayerHeightM !== null &&
+                        weatherSnap?.current?.boundaryLayerHeightM !== undefined
+                          ? `${weatherSnap.current.boundaryLayerHeightM} m`
+                          : "—"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <Link
+                    href={`/dashboard?lat=${activeCity.lat}&lon=${activeCity.lon}&name=${encodeURIComponent(
+                      activeCity.name
+                    )}`}
+                    className="btn-tactile w-full rounded-2xl bg-[#146E5A] hover:bg-[#19846C] border border-[#7CE0C3]/35 py-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
                   >
-                    Revoke
-                  </button>
-                </>
-              ) : (
-                <>
-                  <X className="w-3.5 h-3.5 text-white/30" />
-                  <span>No consent granted — Gemini will use deterministic fallback</span>
-                </>
+                    <span>Explore {activeCity.name} 48h Forecast &amp; Stability</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
               )}
-            </div>
-          )}
-        </section>
-
-        {/* Footer */}
-        <footer className="text-center py-6 text-xs text-white/20 border-t border-white/5">
-          Vayura · CPCB NAQI Engine · Open-Meteo CAMS Forecast · CC BY 4.0
-        </footer>
-      </div>
-
-      {/* Consent modal */}
-      {showModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="consent-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-        >
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowModal(false)} />
-          <div className="relative glass-dark rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-fade-slide-up">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/20 flex items-center justify-center">
-                <Shield className="w-4.5 h-4.5 text-indigo-400" />
-              </div>
-              <div>
-                <h2 id="consent-modal-title" className="text-base font-semibold text-white">Privacy & Consent</h2>
-                <p className="text-xs text-white/40">Required for personalised AI insights</p>
-              </div>
-            </div>
-            <p className="text-sm text-white/60 mb-6 leading-relaxed">
-              To generate personalised air quality recommendations, Gemini will receive your household context
-              (ventilation schedule, indoor plants, air purifier settings). Do you allow this?
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={handleAllow}
-                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-              >
-                Allow & continue
-              </button>
-              <button
-                onClick={() => setShowModal(false)}
-                className="flex-1 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 px-4 py-2.5 text-sm font-medium text-white/70 transition-colors"
-              >
-                Not now
-              </button>
             </div>
           </div>
-        </div>
-      )}
-    </main>
+        </section>
+
+        {/* 2. Connected Intelligence Architecture (4 Pillars) */}
+        <section aria-label="Platform capabilities" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link
+            href="/dashboard"
+            className="btn-tactile surface-card rounded-3xl p-6 space-y-3 group hover:border-[#7CE0C3]/45"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-[#146E5A]/30 border border-[#7CE0C3]/30 flex items-center justify-center text-[#7CE0C3]">
+              <Compass className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#F3EFE6] group-hover:text-[#7CE0C3]">
+              Pollution &amp; Stability
+            </h2>
+            <p className="text-xs text-[#B6CBC3] leading-relaxed">
+              Copernicus CAMS pollutant chemistry paired with wind, humidity, visibility, and
+              mixing-layer trapping height.
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard#forecast"
+            className="btn-tactile surface-card rounded-3xl p-6 space-y-3 group hover:border-[#7CE0C3]/45"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-[#D6945C]/20 border border-[#D6945C]/35 flex items-center justify-center text-[#D6945C]">
+              <CalendarRange className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#F3EFE6] group-hover:text-[#7CE0C3]">
+              24h Trend &amp; 48h Forecast
+            </h2>
+            <p className="text-xs text-[#B6CBC3] leading-relaxed">
+              Interactive hourly trajectories across PM2.5, PM10, O₃, and NO₂ with cleanest-window
+              identification.
+            </p>
+          </Link>
+
+          <Link
+            href="/assistant"
+            className="btn-tactile surface-card rounded-3xl p-6 space-y-3 group hover:border-[#7CE0C3]/45"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-[#146E5A]/30 border border-[#7CE0C3]/30 flex items-center justify-center text-[#7CE0C3]">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#F3EFE6] group-hover:text-[#7CE0C3]">
+              Streaming Gemini AI
+            </h2>
+            <p className="text-xs text-[#B6CBC3] leading-relaxed">
+              Real multi-turn Q&amp;A across environmental science, Indian clean-air laws, weather
+              physics, and live city context.
+            </p>
+          </Link>
+
+          <Link
+            href="/knowledge"
+            className="btn-tactile surface-card rounded-3xl p-6 space-y-3 group hover:border-[#7CE0C3]/45"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-[#D6945C]/20 border border-[#D6945C]/35 flex items-center justify-center text-[#D6945C]">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#F3EFE6] group-hover:text-[#7CE0C3]">
+              Knowledge Centre
+            </h2>
+            <p className="text-xs text-[#B6CBC3] leading-relaxed">
+              {ALL_KNOWLEDGE_ARTICLES.length} visual guides on particulates, Diwali plumes,
+              inversions, Air Act 1981, EPA 1986, and NCAP.
+            </p>
+          </Link>
+        </section>
+
+        {/* 3. Interactive Ask Gemini Launcher */}
+        <section
+          aria-label="Quick ask Gemini environmental assistant"
+          className="surface-matte-dark rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+        >
+          <div className="lg:col-span-6 space-y-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-[#7CE0C3]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Ask Vayura Gemini AI</span>
+            </span>
+            <h2 className="font-editorial text-3xl sm:text-4xl text-[#F3EFE6] leading-tight">
+              Ask any question on air pollution, atmospheric physics, or Indian air policy.
+            </h2>
+            <p className="text-xs sm:text-sm text-[#B6CBC3] leading-relaxed">
+              Start a streaming conversation grounded in scientific clarity—distinguishing facts,
+              model estimates, and practical steps.
+            </p>
+          </div>
+
+          <div className="lg:col-span-6 space-y-3">
+            <form onSubmit={handleQuickAsk} className="flex gap-2">
+              <input
+                type="text"
+                value={quickQuestion}
+                onChange={(e) => setQuickQuestion(e.target.value)}
+                placeholder="Ask anything (e.g., Why does winter smog worsen in Indian cities?)…"
+                className="flex-1 rounded-2xl bg-[#07120F] border border-white/15 px-4 py-3 text-xs sm:text-sm text-[#F3EFE6] placeholder:text-[#6B877E] focus:outline-none focus:border-[#7CE0C3]"
+              />
+              <button
+                type="submit"
+                disabled={!quickQuestion.trim()}
+                className="btn-tactile rounded-2xl bg-[#7CE0C3] hover:bg-[#9BE9D3] px-5 py-3 text-xs sm:text-sm font-bold text-[#07120F] disabled:opacity-45 inline-flex items-center gap-1.5"
+              >
+                <Send className="w-4 h-4" />
+                <span>Ask</span>
+              </button>
+            </form>
+
+            <div className="flex flex-wrap gap-2">
+              {STARTER_PROMPTS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => openDrawer({ initialPrompt: p })}
+                  className="btn-tactile rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/10 px-3 py-1 text-[11px] font-medium text-[#EBF3F0]"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Selective Editorial Warm-Ivory Knowledge Showcase */}
+        <section
+          aria-label="Featured knowledge guides"
+          className="surface-editorial rounded-3xl p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#0F5142]">
+                Environmental Knowledge Centre
+              </span>
+              <h2 className="font-editorial text-3xl text-[#131B18] mt-0.5">
+                Essential Atmospheric &amp; India Governance Guides
+              </h2>
+            </div>
+            <Link
+              href="/knowledge"
+              className="text-xs font-bold text-[#0F5142] hover:underline inline-flex items-center gap-1"
+            >
+              <span>Browse all {ALL_KNOWLEDGE_ARTICLES.length} guides</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {FEATURED_GUIDES.map((g) => (
+              <Link
+                key={g.slug}
+                href={`/knowledge/${g.slug}`}
+                className="btn-tactile rounded-2xl bg-[#FCFBF7] border border-[#CBBFA8] p-5 flex flex-col justify-between group hover:border-[#0F5142]"
+              >
+                <div className="space-y-2">
+                  <span className="inline-block rounded-full bg-[#DCEBE4] px-2.5 py-0.5 text-[10px] font-bold text-[#0F5142]">
+                    {g.tag}
+                  </span>
+                  <h3 className="text-sm font-bold text-[#131B18] group-hover:text-[#0F5142] leading-snug">
+                    {g.title}
+                  </h3>
+                  <p className="text-xs text-[#4C5753] leading-relaxed">{g.desc}</p>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F5142]">
+                  <span>Read &amp; Ask Gemini</span>
+                  <ArrowRight className="w-3 h-3" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* 5. Embedded Household Protection Studio */}
+        <HouseholdAdvisory
+          outdoorContext={
+            aqSnap
+              ? {
+                  locationName: activeCity.name,
+                  estimatedAqi: aqSnap.aqi?.aqi ?? null,
+                  aqiCategory: aqSnap.aqi?.category ?? null,
+                  dominantPollutant: aqSnap.aqi?.dominantPollutant ?? null,
+                  temperatureC: weatherSnap?.current?.temperatureC ?? null,
+                  humidityPct: weatherSnap?.current?.relativeHumidityPct ?? null,
+                }
+              : undefined
+          }
+        />
+      </main>
+
+      <Footer />
+    </div>
   );
 }
