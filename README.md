@@ -82,8 +82,10 @@ Vayura unifies modeled atmospheric telemetry, meteorology, **deterministic CPCB-
 - **48-Hour Forward Forecast**
   - Interactive hourly SVG charts for `PM2.5`, `PM10`, `O₃`, and `NO₂` plotted against 24h/8h CPCB visual reference lines, paired with 3-hour snapshot cards whose categories stay numerically consistent with displayed values and explicitly disclose 24–48h forecast uncertainty.
 - **Household Studio & Consent-Gated Gemini Plans (`HouseholdAdvisory`)**
+  - Modular UI architecture (`HouseholdAdvisory` coordinating `HouseholdProfileForm`, `HouseholdPlanResults`, and `HouseholdConsentModal`) for clear separation of responsibilities and maintainability.
   - Configures home type, cross-ventilation access, ventilation hours, HEPA purifier count/usage, cooking method, indoor plants, daily routines, and sensitivity flags locally in browser **IndexedDB** (`vayura-household`).
-  - Requires explicit consent registration (`POST /api/consent/register`) before calling `POST /api/gemini/plan`, returning structured JSON plans (`High Priority`, `Recommended`, `Daily Practice`), rationales, and interactive checklists.
+  - Returning users with locally remembered consent can attempt plan generation directly without an unnecessary consent re-prompt, while the server-issued signed `HttpOnly` consent cookie remains authoritative and missing or expired cookies trigger consent recovery (`POST /api/consent/register`).
+  - Includes an accessible consent modal with semantic dialog labeling, `Escape` dismissal, focus handling/restoration, and `aria-hidden` decorative icons, returning structured JSON plans (`High Priority`, `Recommended`, `Daily Practice`), rationales, and interactive checklists.
 - **Gemini Environmental Assistant (`/assistant`, `GeminiDrawer`)**
   - Full workspace and slide-over drawer supporting progressive Server-Sent Events (SSE) streaming (`POST /api/gemini/ask`), toggleable dashboard/Knowledge-article context sharing, optional Google Search grounding (`enableGrounding`), copy actions, and retries.
 - **Environmental Knowledge Centre (`/knowledge`, `/knowledge/[slug]`)**
@@ -124,7 +126,7 @@ Vayura enforces strict epistemic boundaries across UI labels and API responses:
 ### Data Flow & Privacy Boundaries
 
 1. **Telemetry Routes (`/api/air-quality`, `/api/weather`, `/api/forecast`, `/api/geocode`):** Validate coordinates/queries with Zod, serve cached Open-Meteo responses with IPv4-first DNS handling, classify upstream `429`/timeout errors consistently, and return explicit `ESTIMATED` or `FORECAST` envelopes.
-2. **Consent & Household Planning (`/api/consent/register`, `/api/consent/revoke`, `/api/gemini/plan`):** Consent endpoints validate request `Origin` against `APP_ORIGIN` (or Render’s `RENDER_EXTERNAL_URL`) and manage an `HMAC-SHA256` signed `HttpOnly` `SameSite=Strict` cookie (`vayura_consent`, 30-day TTL, requiring a 32+ byte `CONSENT_TOKEN_SECRET`). Only consented, Zod-validated household parameters reach Gemini or the deterministic fallback engine.
+2. **Consent & Household Planning (`/api/consent/register`, `/api/consent/revoke`, `/api/gemini/plan`):** Consent endpoints validate request `Origin` against `APP_ORIGIN` (or Render’s `RENDER_EXTERNAL_URL`) and manage an `HMAC-SHA256` signed `HttpOnly` `SameSite=Strict` cookie (`vayura_consent`, 30-day TTL, requiring a 32+ byte `CONSENT_TOKEN_SECRET`). `POST /api/gemini/plan` enforces that server cookie as the sole authorization authority—attempting direct reuse when local preference exists and recovering via the consent flow if the cookie is missing or expired—before passing Zod-validated household parameters to Gemini or the deterministic fallback engine.
 3. **Assistant Route (`/api/gemini/ask`):** Enforces per-caller IP rate limiting (`rateLimiter.ts`, default `5` requests/minute) and bounds conversation/context payloads before streaming or returning Gemini replies.
 4. **Honest Scope Limits:** Server caches, IP rate limits, and self-contained consent tokens are stateless per Node process (no external database): restarting the server clears in-memory cache/rate counters, and copied signed consent cookies remain valid until their 30-day expiry.
 
@@ -132,11 +134,11 @@ Vayura enforces strict epistemic boundaries across UI labels and API responses:
 
 ## Verification
 
-Results from the **last verified release** (not re-executed during this README-only update):
+Results from the **last verified release** (`ea2ea08`; not re-executed during this README-only update):
 
-- **Automated Test Suite (`npm test`):** `246/246` tests passed across `26` Vitest files (covering CPCB breakpoints, normalization, forecast presentation consistency, Open-Meteo routes, telemetry hooks, client session cache, Gemini client & fallback, consent cryptography, caller-key parsing, household storage, and UI accessibility).
+- **Automated Test Suite (`npm test`):** `252/252` tests passed across `27` Vitest files (including focused Household Studio component tests covering profile tabs, consent handling, plan results, and dialog accessibility alongside CPCB breakpoints, normalization, forecast presentation consistency, Open-Meteo routes, telemetry hooks, client session cache, Gemini client & fallback, consent cryptography, caller-key parsing, household storage, and UI accessibility).
 - **TypeScript (`npx tsc --noEmit`):** Passed with `0` errors.
-- **ESLint (`npm run lint`):** Passed with `0` errors and `2` pre-existing `react-hooks/set-state-in-effect` warnings (`src/app/page.tsx`, `src/lib/aqi/useCachedCoordFetch.ts`).
+- **ESLint (`npm run lint`):** Passed with `0` errors and `2` existing unrelated `react-hooks/set-state-in-effect` warnings (`src/app/page.tsx`, `src/lib/aqi/useCachedCoordFetch.ts`).
 - **Production Build (`npm run build`):** Passed cleanly (`42` static/SSG pages + `8` dynamic API routes).
 
 ---
