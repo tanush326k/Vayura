@@ -112,7 +112,11 @@ export default function AssistantPage() {
     <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start focus:outline-none"
+      >
         {/* Left Context & Controls Column */}
         <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
           <div className="surface-matte-dark rounded-3xl p-6 space-y-4">

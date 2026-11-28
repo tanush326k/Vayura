@@ -16,6 +16,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { openmeteoErrorResponse } from "@/lib/api/openmeteoError";
 import { CACHE_TTL, defaultCache, generateCacheKey } from "@/lib/cache/cache-manager";
 import { ForecastQuerySchema } from "@/lib/data/types";
 import { defaultOpenMeteo } from "@/lib/providers/openmeteo";
@@ -59,23 +60,10 @@ export async function GET(request: NextRequest) {
       ...forecast,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal server error";
-    const isRateLimit = message.includes("429");
-    const isTimeout = message.includes("timed out");
-
-    const status = isRateLimit ? 429 : isTimeout ? 504 : 502;
-    const userFriendlyMessage = isRateLimit
-      ? "Open-Meteo forecast API rate limit reached. Please wait a moment."
-      : isTimeout
-      ? "Open-Meteo forecast request timed out. Please try again."
-      : "Unable to retrieve atmospheric forecast.";
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: userFriendlyMessage,
-      },
-      { status }
-    );
+    return openmeteoErrorResponse(error, {
+      rateLimit: "Open-Meteo forecast API rate limit reached. Please wait a moment.",
+      timeout: "Open-Meteo forecast request timed out. Please try again.",
+      fallback: "Unable to retrieve atmospheric forecast.",
+    });
   }
 }

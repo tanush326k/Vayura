@@ -64,7 +64,11 @@ function KnowledgeHubContent() {
     <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 space-y-8 focus:outline-none"
+      >
         {/* Editorial Dark Hero */}
         <section className="surface-matte-dark rounded-3xl p-7 sm:p-10 relative overflow-hidden">
           <div className="max-w-3xl space-y-4">

@@ -9,6 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { openmeteoErrorResponse } from "@/lib/api/openmeteoError";
 import { AirQualityQuerySchema } from "@/lib/data/types";
 import { CACHE_TTL, defaultCache, generateCacheKey } from "@/lib/cache/cache-manager";
 import { defaultOpenMeteo } from "@/lib/providers/openmeteo";
@@ -39,16 +40,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(weather);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Weather service unavailable";
-    const isTimeout = message.includes("timed out");
-    return NextResponse.json(
-      {
-        success: false,
-        error: isTimeout
-          ? "Weather context request timed out. Please try again."
-          : "Unable to retrieve weather and atmospheric stability data.",
-      },
-      { status: isTimeout ? 504 : 502 }
-    );
+    return openmeteoErrorResponse(error, {
+      rateLimit: "Weather service rate limit reached. Please wait a moment and try again.",
+      timeout: "Weather context request timed out. Please try again.",
+      fallback: "Unable to retrieve weather and atmospheric stability data.",
+    });
   }
 }

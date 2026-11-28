@@ -145,7 +145,11 @@ export default function HomePage() {
     <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-16">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-16 focus:outline-none"
+      >
         {/* 1. Hero & Live Atmospheric Observatory */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center animate-fade-up">
           <div className="lg:col-span-7 space-y-6">

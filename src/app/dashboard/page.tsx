@@ -14,41 +14,39 @@ import PollutantBreakdown from "@/components/PollutantBreakdown";
 import ForecastSection from "@/components/ForecastSection";
 import HouseholdAdvisory from "@/components/HouseholdAdvisory";
 import { useGemini } from "@/components/GeminiProvider";
+import { parseLocationFromSearchParams } from "@/lib/data/locationParams";
 import { useAirQuality } from "@/lib/aqi/useAirQuality";
 import { useForecast } from "@/lib/aqi/useForecast";
 import { useWeather } from "@/lib/aqi/useWeather";
 
 function DashboardContent() {
   const searchParams = useSearchParams();
-  const [selectedLocation, setSelectedLocation] = useState<SelectedLocation | null>(null);
+  const urlLocation = useMemo(
+    () => parseLocationFromSearchParams(searchParams),
+    [searchParams]
+  );
+  const urlKey = urlLocation
+    ? `${urlLocation.lat}:${urlLocation.lon}:${urlLocation.name}`
+    : "";
+
+  const [selectionState, setSelectionState] = useState<{
+    forUrlKey: string;
+    location: SelectedLocation;
+  } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const { setActiveEnvironment } = useGemini();
 
-  useEffect(() => {
-    const latStr = searchParams.get("lat");
-    const lonStr = searchParams.get("lon");
-    const nameStr = searchParams.get("name");
-    if (latStr && lonStr) {
-      const lat = parseFloat(latStr);
-      const lon = parseFloat(lonStr);
-      if (
-        Number.isFinite(lat) &&
-        Number.isFinite(lon) &&
-        lat >= -90 &&
-        lat <= 90 &&
-        lon >= -180 &&
-        lon <= 180
-      ) {
-        setSelectedLocation({
-          lat: Number(lat.toFixed(4)),
-          lon: Number(lon.toFixed(4)),
-          name: nameStr || "Selected City",
-          region: `${lat.toFixed(2)}° N, ${lon.toFixed(2)}° E`,
-          source: "preset",
-        });
-      }
-    }
-  }, [searchParams]);
+  const selectedLocation =
+    selectionState && selectionState.forUrlKey === urlKey
+      ? selectionState.location
+      : urlLocation;
+
+  const handleLocationChange = useCallback(
+    (loc: SelectedLocation) => {
+      setSelectionState({ forUrlKey: urlKey, location: loc });
+    },
+    [urlKey]
+  );
 
   const coords = useMemo(
     () =>
@@ -121,11 +119,20 @@ function DashboardContent() {
     <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-7">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-7 focus:outline-none"
+      >
+        <h1 className="sr-only">
+          Environmental Observatory Dashboard
+          {selectedLocation ? ` — ${selectedLocation.name}` : ""}
+        </h1>
+
         {/* 1. Location & Contextual Information */}
         <LocationSelector
           selectedLocation={selectedLocation}
-          onLocationChange={setSelectedLocation}
+          onLocationChange={handleLocationChange}
           onRefreshData={handleRefresh}
           isRefreshing={aqLoading || weatherLoading || forecastLoading}
         />

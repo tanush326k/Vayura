@@ -74,7 +74,11 @@ export default function KnowledgeArticleView({
     <div className="min-h-screen bg-[#07120F] text-[#F3EFE6] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8 focus:outline-none"
+      >
         {/* Back Breadcrumb */}
         <div className="flex items-center justify-between gap-2">
           <Link

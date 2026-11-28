@@ -44,6 +44,12 @@ export default function RootLayout({
       className={`${newsreader.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-[#07120F] text-[#F3EFE6] font-sans antialiased selection:bg-[#7CE0C3] selection:text-[#07120F]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-xl focus:bg-[#7CE0C3] focus:px-4 focus:py-2.5 focus:text-xs focus:font-bold focus:text-[#07120F] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#F3EFE6]"
+        >
+          Skip to main content
+        </a>
         <GeminiProvider>
           {children}
           <GeminiDrawer />

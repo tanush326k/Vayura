@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { UnifiedForecastResponse } from "@/lib/data/types";
 import type { PollutantCode } from "@/lib/aqi/types";
 import { CPCB_CATEGORIES } from "@/lib/aqi/types";
-import { CATEGORY_PRESENTATION } from "@/lib/aqi/presentation";
+import { CPCB_BREAKPOINTS } from "@/lib/aqi/breakpoints";
+import { getForecastHourlyReferenceBadge } from "@/lib/aqi/presentation";
 import { useGemini } from "@/components/GeminiProvider";
 import {
   TrendingDown,
@@ -20,12 +21,24 @@ import {
 
 type ForecastMetric = "PM25" | "PM10" | "O3" | "NO2";
 
+function buildReferenceLines(
+  pollutant: ForecastMetric,
+  tierCount: number
+): Array<{ value: number; color: string; label: string }> {
+  return CPCB_BREAKPOINTS[pollutant].slice(0, tierCount).map((bp) => ({
+    value: bp.concHigh,
+    color: CPCB_CATEGORIES[bp.category].colorHex,
+    label: bp.category,
+  }));
+}
+
 const METRIC_CONFIG: Record<
   ForecastMetric,
   {
     label: string;
     formula: string;
     unit: string;
+    referencePeriodLabel: string;
     strokeColor: string;
     referenceLines: Array<{ value: number; color: string; label: string }>;
   }
@@ -34,59 +47,35 @@ const METRIC_CONFIG: Record<
     label: "Fine Particulates",
     formula: "PM2.5",
     unit: "µg/m³",
+    referencePeriodLabel: "24h",
     strokeColor: "#7CE0C3",
-    referenceLines: [
-      { value: 30, color: "#10B981", label: "Good" },
-      { value: 60, color: "#84CC16", label: "Satisfactory" },
-      { value: 90, color: "#F59E0B", label: "Moderate" },
-      { value: 120, color: "#FB923C", label: "Poor" },
-      { value: 250, color: "#F43F5E", label: "Very Poor" },
-    ],
+    referenceLines: buildReferenceLines("PM25", 5),
   },
   PM10: {
     label: "Coarse Particulates",
     formula: "PM10",
     unit: "µg/m³",
+    referencePeriodLabel: "24h",
     strokeColor: "#D6945C",
-    referenceLines: [
-      { value: 50, color: "#10B981", label: "Good" },
-      { value: 100, color: "#84CC16", label: "Satisfactory" },
-      { value: 250, color: "#F59E0B", label: "Moderate" },
-      { value: 350, color: "#FB923C", label: "Poor" },
-    ],
+    referenceLines: buildReferenceLines("PM10", 4),
   },
   O3: {
     label: "Ground-Level Ozone",
     formula: "O₃",
     unit: "µg/m³",
+    referencePeriodLabel: "8h",
     strokeColor: "#FCD34D",
-    referenceLines: [
-      { value: 50, color: "#10B981", label: "Good" },
-      { value: 100, color: "#84CC16", label: "Satisfactory" },
-      { value: 168, color: "#F59E0B", label: "Moderate" },
-    ],
+    referenceLines: buildReferenceLines("O3", 3),
   },
   NO2: {
     label: "Nitrogen Dioxide",
     formula: "NO₂",
     unit: "µg/m³",
+    referencePeriodLabel: "24h",
     strokeColor: "#93C5FD",
-    referenceLines: [
-      { value: 40, color: "#10B981", label: "Good" },
-      { value: 80, color: "#84CC16", label: "Satisfactory" },
-      { value: 180, color: "#F59E0B", label: "Moderate" },
-    ],
+    referenceLines: buildReferenceLines("NO2", 3),
   },
 };
-
-function pm25Badge(conc: number): { label: string; color: string; bg: string; ink: string } {
-  if (conc <= 30) return { label: "Good", color: CPCB_CATEGORIES.Good.colorHex, bg: CATEGORY_PRESENTATION.Good.darkBadgeBg, ink: CATEGORY_PRESENTATION.Good.darkInkHex };
-  if (conc <= 60) return { label: "Satisfactory", color: CPCB_CATEGORIES.Satisfactory.colorHex, bg: CATEGORY_PRESENTATION.Satisfactory.darkBadgeBg, ink: CATEGORY_PRESENTATION.Satisfactory.darkInkHex };
-  if (conc <= 90) return { label: "Moderate", color: CPCB_CATEGORIES.Moderate.colorHex, bg: CATEGORY_PRESENTATION.Moderate.darkBadgeBg, ink: CATEGORY_PRESENTATION.Moderate.darkInkHex };
-  if (conc <= 120) return { label: "Poor", color: CPCB_CATEGORIES.Poor.colorHex, bg: CATEGORY_PRESENTATION.Poor.darkBadgeBg, ink: CATEGORY_PRESENTATION.Poor.darkInkHex };
-  if (conc <= 250) return { label: "Very Poor", color: CPCB_CATEGORIES["Very Poor"].colorHex, bg: CATEGORY_PRESENTATION["Very Poor"].darkBadgeBg, ink: CATEGORY_PRESENTATION["Very Poor"].darkInkHex };
-  return { label: "Severe", color: CPCB_CATEGORIES.Severe.colorHex, bg: CATEGORY_PRESENTATION.Severe.darkBadgeBg, ink: CATEGORY_PRESENTATION.Severe.darkInkHex };
-}
 
 function formatShortHour(iso: string, includeDay = false): string {
   const d = new Date(iso);
@@ -143,36 +132,9 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
     return { maxPt, minPt, trend, pct: Math.round(pct) };
   }, [series]);
 
-  if (series.length === 0) {
-    return (
-      <p className="py-10 text-center text-sm text-[#829D94]">
-        No {cfg.formula} forecast records available for this location.
-      </p>
-    );
-  }
-
-  const maxObserved = Math.max(...series.map((s) => s.value));
-  const yMax = Math.max(60, Math.ceil((maxObserved * 1.18) / 20) * 20);
   const innerW = 720;
-  const innerH = CHART_HEIGHT - PADDING.top - PADDING.bottom;
   const totalW = innerW + PADDING.left + PADDING.right;
   const xStep = innerW / Math.max(series.length - 1, 1);
-
-  const ptX = (i: number) => PADDING.left + i * xStep;
-  const ptY = (val: number) =>
-    PADDING.top + innerH - (Math.min(yMax, Math.max(0, val)) / yMax) * innerH;
-
-  const linePath = series
-    .map((pt, i) => `${i === 0 ? "M" : "L"} ${ptX(i).toFixed(1)} ${ptY(pt.value).toFixed(1)}`)
-    .join(" ");
-
-  const areaPath =
-    linePath +
-    ` L ${ptX(series.length - 1).toFixed(1)} ${(PADDING.top + innerH).toFixed(1)}` +
-    ` L ${ptX(0).toFixed(1)} ${(PADDING.top + innerH).toFixed(1)} Z`;
-
-  const yTicks = [0, Math.round(yMax * 0.25), Math.round(yMax * 0.5), Math.round(yMax * 0.75), yMax];
-  const xTicks = series.filter((_, i) => i % 6 === 0);
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<SVGSVGElement>) => {
@@ -195,6 +157,34 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
   );
 
   const handleMouseLeave = useCallback(() => setTooltip(null), []);
+
+  if (series.length === 0) {
+    return (
+      <p className="py-10 text-center text-sm text-[#829D94]">
+        No {cfg.formula} forecast records available for this location.
+      </p>
+    );
+  }
+
+  const maxObserved = Math.max(...series.map((s) => s.value));
+  const yMax = Math.max(60, Math.ceil((maxObserved * 1.18) / 20) * 20);
+  const innerH = CHART_HEIGHT - PADDING.top - PADDING.bottom;
+
+  const ptX = (i: number) => PADDING.left + i * xStep;
+  const ptY = (val: number) =>
+    PADDING.top + innerH - (Math.min(yMax, Math.max(0, val)) / yMax) * innerH;
+
+  const linePath = series
+    .map((pt, i) => `${i === 0 ? "M" : "L"} ${ptX(i).toFixed(1)} ${ptY(pt.value).toFixed(1)}`)
+    .join(" ");
+
+  const areaPath =
+    linePath +
+    ` L ${ptX(series.length - 1).toFixed(1)} ${(PADDING.top + innerH).toFixed(1)}` +
+    ` L ${ptX(0).toFixed(1)} ${(PADDING.top + innerH).toFixed(1)} Z`;
+
+  const yTicks = [0, Math.round(yMax * 0.25), Math.round(yMax * 0.5), Math.round(yMax * 0.75), yMax];
+  const xTicks = series.filter((_, i) => i % 6 === 0);
 
   const TrendIcon =
     stats?.trend === "improving"
@@ -227,13 +217,17 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
               48-Hour Forward Outlook
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#146E5A]/30 border border-[#7CE0C3]/30 px-2.5 py-0.5 text-[10px] font-bold text-[#7CE0C3]">
-              <Sparkles className="w-2.5 h-2.5" />
-              CAMS Forecast
+              <Sparkles aria-hidden="true" className="w-2.5 h-2.5" />
+              CAMS Modeled Forecast
             </span>
           </div>
           <h3 className="font-editorial text-xl sm:text-2xl text-[#F3EFE6] mt-1">
             Hourly {cfg.label} Trajectory
           </h3>
+          <p className="mt-1 text-xs text-[#829D94]">
+            1-hour modeled {cfg.formula} concentrations ({cfg.unit}). Dashed lines indicate{" "}
+            {cfg.referencePeriodLabel} CPCB NAQI thresholds for visual reference only.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
@@ -273,7 +267,7 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
               }
               className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#146E5A]/30 hover:bg-[#146E5A]/50 border border-[#7CE0C3]/35 px-3 py-2 text-xs font-semibold text-[#7CE0C3]"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
               <span>Interpret Forecast</span>
             </button>
           )}
@@ -286,7 +280,7 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
           <div className="surface-inset rounded-2xl p-4 flex items-center justify-between">
             <div>
               <div className="text-[11px] font-medium text-[#829D94] flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-[#D6945C]" />
+                <Flame aria-hidden="true" className="w-3.5 h-3.5 text-[#D6945C]" />
                 <span>Forecast Peak</span>
               </div>
               <div className="mt-1 text-xl font-bold font-mono text-[#F3EFE6] tabular-nums">
@@ -302,7 +296,7 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
           <div className="surface-inset rounded-2xl p-4 flex items-center justify-between">
             <div>
               <div className="text-[11px] font-medium text-[#829D94] flex items-center gap-1.5">
-                <Leaf className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                <Leaf aria-hidden="true" className="w-3.5 h-3.5 text-[#6EE7B7]" />
                 <span>Cleanest Window</span>
               </div>
               <div className="mt-1 text-xl font-bold font-mono text-[#6EE7B7] tabular-nums">
@@ -321,7 +315,7 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${trendStyle}`}
               >
-                <TrendIcon className="w-3.5 h-3.5" />
+                <TrendIcon aria-hidden="true" className="w-3.5 h-3.5" />
                 {trendText}
               </span>
             </div>
@@ -331,37 +325,39 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
 
       {/* SVG Forecast Chart */}
       <div className="relative surface-inset rounded-2xl p-3 sm:p-5 select-none overflow-hidden">
-        {tooltip && (
-          <div
-            className="pointer-events-none absolute z-20 rounded-xl border border-[#7CE0C3]/35 bg-[#0D201B]/95 backdrop-blur-sm px-3.5 py-2.5 shadow-xl text-xs"
-            style={{
-              left: Math.min(Math.max(12, tooltip.x - 65), 520),
-              top: Math.max(10, tooltip.y - 76),
-            }}
-          >
-            <div className="flex items-center gap-1.5 text-[#829D94] font-medium mb-1">
-              <Calendar className="w-3 h-3 text-[#7CE0C3]" />
-              <span>{formatShortHour(tooltip.timestamp, true)}</span>
-            </div>
-            <div className="text-base font-black font-mono text-[#F3EFE6] tabular-nums">
-              {tooltip.value.toFixed(1)}{" "}
-              <span className="text-xs font-sans font-medium text-[#829D94]">
-                {cfg.unit} {cfg.formula}
-              </span>
-            </div>
-            {metric === "PM25" && (() => {
-              const b = pm25Badge(tooltip.value);
-              return (
+        {tooltip && (() => {
+          const tooltipValue = Number(Math.max(0, tooltip.value).toFixed(1));
+          const tooltipBadge =
+            metric === "PM25" ? getForecastHourlyReferenceBadge("PM25", tooltipValue) : null;
+          return (
+            <div
+              className="pointer-events-none absolute z-20 rounded-xl border border-[#7CE0C3]/35 bg-[#0D201B]/95 backdrop-blur-sm px-3.5 py-2.5 shadow-xl text-xs"
+              style={{
+                left: Math.min(Math.max(12, tooltip.x - 65), 520),
+                top: Math.max(10, tooltip.y - 76),
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-[#829D94] font-medium mb-1">
+                <Calendar aria-hidden="true" className="w-3 h-3 text-[#7CE0C3]" />
+                <span>{formatShortHour(tooltip.timestamp, true)}</span>
+              </div>
+              <div className="text-base font-black font-mono text-[#F3EFE6] tabular-nums">
+                {tooltipValue.toFixed(1)}{" "}
+                <span className="text-xs font-sans font-medium text-[#829D94]">
+                  {cfg.unit} {cfg.formula}
+                </span>
+              </div>
+              {tooltipBadge && (
                 <span
                   className="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
-                  style={{ backgroundColor: b.bg, color: b.ink }}
+                  style={{ backgroundColor: tooltipBadge.badgeBg, color: tooltipBadge.inkHex }}
                 >
-                  {b.label}
+                  24h ref: {tooltipBadge.category}
                 </span>
-              );
-            })()}
-          </div>
-        )}
+              )}
+            </div>
+          );
+        })()}
 
         <svg
           ref={svgRef}
@@ -518,7 +514,11 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
           {series
             .filter((_, i) => i % 3 === 0)
             .map((pt) => {
-              const badge = metric === "PM25" ? pm25Badge(pt.value) : null;
+              const displayedValue = Number(Math.max(0, pt.value).toFixed(0));
+              const badge =
+                metric === "PM25"
+                  ? getForecastHourlyReferenceBadge("PM25", displayedValue)
+                  : null;
               const isSelected = tooltip?.timestamp === pt.timestamp;
               return (
                 <button
@@ -546,14 +546,14 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
                     {new Date(pt.timestamp).toLocaleDateString([], { weekday: "short" })}
                   </div>
                   <div className="mt-1.5 text-base font-bold font-mono text-[#F3EFE6] tabular-nums">
-                    {pt.value.toFixed(0)}
+                    {displayedValue}
                   </div>
                   {badge ? (
                     <span
                       className="mt-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold"
-                      style={{ backgroundColor: badge.bg, color: badge.ink }}
+                      style={{ backgroundColor: badge.badgeBg, color: badge.inkHex }}
                     >
-                      {badge.label}
+                      {badge.category}
                     </span>
                   ) : (
                     <span className="text-[9px] text-[#829D94]">{cfg.unit}</span>
@@ -562,6 +562,11 @@ export function ForecastChartInner({ data }: { data: UnifiedForecastResponse }) 
               );
             })}
         </div>
+        <p className="mt-2.5 text-[11px] leading-relaxed text-[#829D94]">
+          1-hour CAMS modeled forecast values differ from physical monitoring stations and
+          official {cfg.referencePeriodLabel} CPCB NAQI compliance averages. Shifting wind and
+          mixing conditions increase forecast uncertainty across the 24–48h horizon.
+        </p>
       </div>
     </div>
   );
@@ -596,7 +601,7 @@ export default function ForecastSection({ loading, error, data, onRetry }: Forec
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-[#F43F5E] shrink-0 mt-0.5" />
+            <AlertTriangle aria-hidden="true" className="w-5 h-5 text-[#F43F5E] shrink-0 mt-0.5" />
             <div>
               <h3 className="text-sm font-bold text-[#FDA4AF]">
                 48-Hour Forecast Temporarily Unavailable
@@ -610,7 +615,7 @@ export default function ForecastSection({ loading, error, data, onRetry }: Forec
               onClick={onRetry}
               className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#146E5A] px-3.5 py-2 text-xs font-semibold text-white"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />
               <span>Retry Forecast</span>
             </button>
           )}

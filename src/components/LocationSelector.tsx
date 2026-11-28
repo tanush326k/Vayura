@@ -87,6 +87,11 @@ export default function LocationSelector({
   }, []);
 
   const initializedRef = useRef(false);
+  const selectedLocationRef = useRef(selectedLocation);
+  const userSelectedRef = useRef(false);
+  useEffect(() => {
+    selectedLocationRef.current = selectedLocation;
+  });
 
   const detectGPS = useCallback(
     (quietIfDenied = false) => {
@@ -103,6 +108,9 @@ export default function LocationSelector({
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          if (quietIfDenied && userSelectedRef.current) {
+            return;
+          }
           const lat = Number(pos.coords.latitude.toFixed(4));
           const lon = Number(pos.coords.longitude.toFixed(4));
           setGpsStatus("granted");
@@ -135,7 +143,8 @@ export default function LocationSelector({
     if (initializedRef.current) return;
     initializedRef.current = true;
 
-    if (!selectedLocation) {
+    let active = true;
+    if (!selectedLocationRef.current) {
       let initial = DEFAULT_CITY;
       try {
         const raw = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null;
@@ -160,20 +169,31 @@ export default function LocationSelector({
         navigator.permissions
           .query({ name: "geolocation" })
           .then((status) => {
-            if (status.state === "granted") {
+            if (active && status.state === "granted" && !userSelectedRef.current) {
               detectGPS(true);
             }
           })
           .catch(() => {});
       }
     }
-  }, [detectGPS, selectedLocation]);
+
+    return () => {
+      active = false;
+    };
+  }, [detectGPS]);
+
+  const handleSearchQueryChange = (nextQuery: string) => {
+    setQuery(nextQuery);
+    if (nextQuery.trim().length < 2) {
+      setResults([]);
+      setSearchError(null);
+      setSearching(false);
+    }
+  };
 
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setResults([]);
-      setSearchError(null);
       return;
     }
 
@@ -209,6 +229,7 @@ export default function LocationSelector({
   }, [query]);
 
   const selectSearchCandidate = (item: GeocodeLocationResult) => {
+    userSelectedRef.current = true;
     const regionParts = [item.admin1, item.country].filter(Boolean);
     persistAndSelect({
       lat: Number(item.latitude.toFixed(4)),
@@ -224,6 +245,7 @@ export default function LocationSelector({
   };
 
   const selectPreset = (preset: (typeof CITY_PRESETS)[number]) => {
+    userSelectedRef.current = true;
     persistAndSelect({
       lat: preset.lat,
       lon: preset.lon,
@@ -248,6 +270,7 @@ export default function LocationSelector({
       setCoordError("Longitude must be between -180 and 180.");
       return;
     }
+    userSelectedRef.current = true;
     setCoordError(null);
     persistAndSelect({
       lat: Number(lat.toFixed(4)),
@@ -269,9 +292,9 @@ export default function LocationSelector({
         <div className="flex items-start gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-[#146E5A]/25 border border-[#7CE0C3]/30 text-[#7CE0C3] flex items-center justify-center shrink-0 mt-0.5">
             {gpsStatus === "detecting" ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin" />
             ) : (
-              <MapPin className="w-5 h-5" />
+              <MapPin aria-hidden="true" className="w-5 h-5" />
             )}
           </div>
           <div>
@@ -315,6 +338,8 @@ export default function LocationSelector({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-expanded={searchOpen}
+            aria-controls="city-search-panel"
             onClick={() => {
               setSearchOpen((prev) => !prev);
               setCoordsOpen(false);
@@ -325,7 +350,7 @@ export default function LocationSelector({
                 : "bg-white/[0.07] hover:bg-white/[0.13] text-[#F3EFE6] border-white/15"
             }`}
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Search City</span>
           </button>
 
@@ -336,15 +361,17 @@ export default function LocationSelector({
             className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/15 px-3.5 py-2 text-xs font-semibold text-[#F3EFE6] disabled:opacity-55"
           >
             {gpsStatus === "detecting" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
             ) : (
-              <Navigation className="w-3.5 h-3.5 text-[#7CE0C3]" />
+              <Navigation aria-hidden="true" className="w-3.5 h-3.5 text-[#7CE0C3]" />
             )}
             <span>{gpsStatus === "detecting" ? "Locating…" : "Use My GPS"}</span>
           </button>
 
           <button
             type="button"
+            aria-expanded={coordsOpen}
+            aria-controls="custom-coords-panel"
             onClick={() => {
               setCoordsOpen((prev) => !prev);
               setSearchOpen(false);
@@ -355,7 +382,7 @@ export default function LocationSelector({
                 : "bg-white/[0.07] hover:bg-white/[0.13] text-[#B6CBC3] border-white/15"
             }`}
           >
-            <Compass className="w-3.5 h-3.5" />
+            <Compass aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Coordinates</span>
           </button>
 
@@ -367,7 +394,7 @@ export default function LocationSelector({
               title="Refresh air quality, weather, and forecast"
               className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#146E5A] hover:bg-[#19846C] border border-[#7CE0C3]/35 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-55"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
               <span>{isRefreshing ? "Syncing…" : "Refresh"}</span>
             </button>
           )}
@@ -375,7 +402,10 @@ export default function LocationSelector({
       </div>
 
       {gpsNote && (
-        <div className="mt-4 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#FCD34D]">
+        <div
+          role="status"
+          className="mt-4 rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#FCD34D]"
+        >
           <span>{gpsNote}</span>
           <button
             type="button"
@@ -388,41 +418,49 @@ export default function LocationSelector({
       )}
 
       {searchOpen && (
-        <div className="mt-4 pt-4 border-t border-white/10 animate-fade-up">
+        <div id="city-search-panel" className="mt-4 pt-4 border-t border-white/10 animate-fade-up">
+          <label
+            htmlFor="city-search-input"
+            className="block text-[11px] font-semibold text-[#B6CBC3] mb-1.5"
+          >
+            Search City or Location
+          </label>
           <div className="relative">
-            <Search className="w-4 h-4 text-[#829D94] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-[#829D94] absolute left-3.5 top-1/2 -translate-y-1/2"
+            />
             <input
+              id="city-search-input"
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => handleSearchQueryChange(e.target.value)}
               placeholder="Search any Indian or global city (e.g., Visakhapatnam, Indore, Kochi, London)…"
-              autoFocus
               className="w-full rounded-xl border border-white/15 bg-[#07120F] pl-10 pr-10 py-2.5 text-sm text-[#F3EFE6] placeholder:text-[#6B877E] focus:outline-none focus:border-[#7CE0C3] focus:ring-2 focus:ring-[#7CE0C3]/20"
             />
             {query && (
               <button
                 type="button"
-                onClick={() => {
-                  setQuery("");
-                  setResults([]);
-                }}
+                onClick={() => handleSearchQueryChange("")}
                 aria-label="Clear search"
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[#829D94] hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <X aria-hidden="true" className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {searching && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-[#829D94] px-1">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
+            <div role="status" className="mt-2.5 flex items-center gap-2 text-xs text-[#829D94] px-1">
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
               <span>Searching locations…</span>
             </div>
           )}
 
           {searchError && (
-            <p className="mt-2.5 text-xs text-[#FDA4AF] px-1">{searchError}</p>
+            <p role="alert" className="mt-2.5 text-xs text-[#FDA4AF] px-1">
+              {searchError}
+            </p>
           )}
 
           {!searching && results.length > 0 && (
@@ -450,7 +488,7 @@ export default function LocationSelector({
           )}
 
           {!searching && query.trim().length >= 2 && results.length === 0 && !searchError && (
-            <p className="mt-2.5 text-xs text-[#829D94] px-1">
+            <p role="status" className="mt-2.5 text-xs text-[#829D94] px-1">
               No matching cities found for &ldquo;{query.trim()}&rdquo;.
             </p>
           )}
@@ -459,6 +497,7 @@ export default function LocationSelector({
 
       {coordsOpen && (
         <form
+          id="custom-coords-panel"
           onSubmit={handleApplyCoords}
           className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-end gap-3 animate-fade-up"
         >
@@ -502,7 +541,11 @@ export default function LocationSelector({
           >
             Load Coordinates
           </button>
-          {coordError && <p className="text-xs text-[#FDA4AF] w-full">{coordError}</p>}
+          {coordError && (
+            <p role="alert" className="text-xs text-[#FDA4AF] w-full">
+              {coordError}
+            </p>
+          )}
         </form>
       )}
 

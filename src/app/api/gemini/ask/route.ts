@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { GeminiError, generateGeminiChat, streamGeminiChat } from "@/lib/gemini/client";
 import { allow } from "@/lib/gemini/rateLimiter";
+import { resolveCallerKey } from "@/lib/gemini/callerKey";
 
 export const runtime = "nodejs";
 
@@ -74,20 +75,6 @@ const AskRequestSchema = z
     stream: z.boolean().optional(),
   })
   .strict();
-
-function resolveCallerKey(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const tokens = forwarded
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (tokens.length > 0) {
-      return `ask:${tokens[tokens.length - 1]}`;
-    }
-  }
-  return "ask:anonymous";
-}
 
 function buildSystemInstruction(
   ctx?: z.infer<typeof EnvironmentalContextSchema>
@@ -224,7 +211,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const callerKey = resolveCallerKey(request);
+  const callerKey = resolveCallerKey(request, "ask");
   if (!allow(callerKey, { limit: 18, windowMs: 60_000 })) {
     return NextResponse.json(
       {

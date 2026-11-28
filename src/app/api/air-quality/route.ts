@@ -9,6 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { openmeteoErrorResponse } from "@/lib/api/openmeteoError";
 import { calculateCPCBAQI } from "@/lib/aqi/cpcb";
 import { normalizeMeasurement } from "@/lib/aqi/normalize";
 import { NormalizedPollutantReading } from "@/lib/aqi/types";
@@ -85,23 +86,10 @@ export async function GET(request: NextRequest) {
       attribution: locationAQ.attribution,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal server error";
-    const isRateLimit = message.includes("429");
-    const isTimeout = message.includes("timed out");
-
-    const status = isRateLimit ? 429 : isTimeout ? 504 : 502;
-    const friendlyMessage = isRateLimit
-      ? "Air quality service rate limit reached. Please wait a moment and try again."
-      : isTimeout
-        ? "Air quality data request timed out. Please try again."
-        : "Unable to retrieve air quality data for this location right now.";
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: friendlyMessage,
-      },
-      { status }
-    );
+    return openmeteoErrorResponse(error, {
+      rateLimit: "Air quality service rate limit reached. Please wait a moment and try again.",
+      timeout: "Air quality data request timed out. Please try again.",
+      fallback: "Unable to retrieve air quality data for this location right now.",
+    });
   }
 }

@@ -47,6 +47,9 @@ export default function GeminiDrawer() {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const handleCopy = (id: string, text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -61,14 +64,55 @@ export default function GeminiDrawer() {
   }, [drawerOpen, messages, loading]);
 
   useEffect(() => {
+    if (drawerOpen) {
+      if (!wasOpenRef.current) {
+        wasOpenRef.current = true;
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        previousFocusRef.current =
+          active && typeof (active as HTMLElement).focus === "function" && active !== document.body
+            ? (active as HTMLElement)
+            : null;
+        dialogRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const opener = previousFocusRef.current;
+      previousFocusRef.current = null;
+      const isDisabled = Boolean(
+        opener && "disabled" in opener && (opener as HTMLButtonElement).disabled
+      );
+      if (opener && opener.isConnected && !isDisabled && typeof opener.focus === "function") {
+        opener.focus();
+      }
+    }
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && drawerOpen) closeDrawer();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      closeDrawer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen, closeDrawer]);
 
   if (!drawerOpen) return null;
+
+  const hasStreamingMessage = messages.some((m) => m.isStreaming);
+  const lastMessage = messages[messages.length - 1];
+  const completedAnnouncement =
+    !loading &&
+    lastMessage?.role === "assistant" &&
+    !lastMessage.isStreaming &&
+    !lastMessage.isError &&
+    lastMessage.content.trim()
+      ? `Gemini AI response: ${lastMessage.content}`
+      : "";
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,12 +124,16 @@ export default function GeminiDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex justify-end focus:outline-none"
       role="dialog"
       aria-modal="true"
-      aria-label="Vayura Gemini Environmental Assistant"
+      aria-labelledby="gemini-drawer-title"
+      aria-describedby="gemini-drawer-subtitle"
     >
       <div
+        aria-hidden="true"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
         onClick={closeDrawer}
       />
@@ -95,11 +143,13 @@ export default function GeminiDrawer() {
         <div className="px-5 py-4 bg-[#112620] border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#146E5A]/45 border border-[#7CE0C3]/35 flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-[#7CE0C3]" />
+              <Sparkles aria-hidden="true" className="w-4 h-4 text-[#7CE0C3]" />
             </div>
             <div>
-              <h2 className="text-sm font-bold tracking-tight text-white">Vayura Gemini AI</h2>
-              <p className="text-[11px] text-[#829D94]">
+              <h2 id="gemini-drawer-title" className="text-sm font-bold tracking-tight text-white">
+                Vayura Gemini AI
+              </h2>
+              <p id="gemini-drawer-subtitle" className="text-[11px] text-[#829D94]">
                 Streaming Environmental &amp; Atmospheric Advisor
               </p>
             </div>
@@ -109,19 +159,19 @@ export default function GeminiDrawer() {
             <Link
               href="/assistant"
               onClick={closeDrawer}
-              title="Open full AI studio"
+              aria-label="Open full AI studio"
               className="rounded-lg p-1.5 text-[#B6CBC3] hover:text-white hover:bg-white/10 transition-colors"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 aria-hidden="true" className="w-4 h-4" />
             </Link>
             {messages.length > 0 && (
               <button
                 type="button"
                 onClick={clearConversation}
-                title="Clear conversation"
+                aria-label="Clear conversation"
                 className="rounded-lg p-1.5 text-[#B6CBC3] hover:text-white hover:bg-white/10 transition-colors"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 aria-hidden="true" className="w-4 h-4" />
               </button>
             )}
             <button
@@ -130,7 +180,7 @@ export default function GeminiDrawer() {
               aria-label="Close assistant"
               className="rounded-lg p-1.5 text-[#B6CBC3] hover:text-white hover:bg-white/10 transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -140,6 +190,7 @@ export default function GeminiDrawer() {
           {activeEnvironment?.locationName && (
             <button
               type="button"
+              aria-pressed={includeLocationContext}
               onClick={() => setIncludeLocationContext(!includeLocationContext)}
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold border transition-colors ${
                 includeLocationContext
@@ -148,7 +199,7 @@ export default function GeminiDrawer() {
               }`}
               title="Toggle sharing current location conditions with Gemini"
             >
-              <MapPin className="w-3 h-3" />
+              <MapPin aria-hidden="true" className="w-3 h-3" />
               <span>
                 {activeEnvironment.locationName}
                 {activeEnvironment.estimatedAqi !== null &&
@@ -164,7 +215,7 @@ export default function GeminiDrawer() {
 
           {activeArticle && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-1 font-semibold text-[#F3EFE6]">
-              <BookOpen className="w-3 h-3 text-[#7CE0C3]" />
+              <BookOpen aria-hidden="true" className="w-3 h-3 text-[#7CE0C3]" />
               <span className="max-w-[180px] truncate">{activeArticle.title}</span>
               <button
                 type="button"
@@ -172,7 +223,7 @@ export default function GeminiDrawer() {
                 aria-label="Clear article context"
                 className="text-[#829D94] hover:text-white"
               >
-                <X className="w-3 h-3" />
+                <X aria-hidden="true" className="w-3 h-3" />
               </button>
             </span>
           )}
@@ -229,9 +280,9 @@ export default function GeminiDrawer() {
                   }`}
                 >
                   {msg.isError ? (
-                    <div className="space-y-2 text-xs">
+                    <div role="alert" className="space-y-2 text-xs">
                       <div className="flex items-start gap-2">
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F43F5E]" />
+                        <AlertTriangle aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5 text-[#F43F5E]" />
                         <span>{msg.content}</span>
                       </div>
                       <button
@@ -239,7 +290,7 @@ export default function GeminiDrawer() {
                         onClick={() => void retryLast()}
                         className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-[#146E5A] px-2.5 py-1 text-[11px] font-semibold text-white"
                       >
-                        <RotateCcw className="w-3 h-3" />
+                        <RotateCcw aria-hidden="true" className="w-3 h-3" />
                         <span>Retry</span>
                       </button>
                     </div>
@@ -257,12 +308,12 @@ export default function GeminiDrawer() {
                           >
                             {copiedId === msg.id ? (
                               <>
-                                <Check className="w-3 h-3 text-[#6EE7B7]" />
+                                <Check aria-hidden="true" className="w-3 h-3 text-[#6EE7B7]" />
                                 <span className="text-[#6EE7B7]">Copied</span>
                               </>
                             ) : (
                               <>
-                                <Copy className="w-3 h-3" />
+                                <Copy aria-hidden="true" className="w-3 h-3" />
                                 <span>Copy</span>
                               </>
                             )}
@@ -275,7 +326,7 @@ export default function GeminiDrawer() {
                   {msg.groundingSources && msg.groundingSources.length > 0 && (
                     <div className="mt-3 pt-2.5 border-t border-white/10 space-y-1.5">
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#829D94]">
-                        <Globe className="w-3 h-3 text-[#7CE0C3]" />
+                        <Globe aria-hidden="true" className="w-3 h-3 text-[#7CE0C3]" />
                         Verified Web References
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -288,7 +339,7 @@ export default function GeminiDrawer() {
                             className="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[10px] font-medium text-[#7CE0C3] hover:border-[#7CE0C3]"
                           >
                             <span className="max-w-[150px] truncate">{src.title}</span>
-                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            <ExternalLink aria-hidden="true" className="w-2.5 h-2.5 shrink-0" />
                           </a>
                         ))}
                       </div>
@@ -299,12 +350,15 @@ export default function GeminiDrawer() {
             ))
           )}
 
-          {loading && !messages.some((m) => m.isStreaming) && (
-            <div className="flex items-center gap-2 text-xs text-[#829D94] px-1">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
+          {loading && !hasStreamingMessage && (
+            <div role="status" className="flex items-center gap-2 text-xs text-[#829D94] px-1">
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-[#7CE0C3]" />
               <span>Analyzing with Gemini AI…</span>
             </div>
           )}
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {completedAnnouncement}
+          </div>
           <div ref={endRef} />
         </div>
 
@@ -314,7 +368,11 @@ export default function GeminiDrawer() {
           className="p-4 border-t border-white/10 bg-[#112620] space-y-2"
         >
           <div className="flex gap-2">
+            <label htmlFor="gemini-drawer-input" className="sr-only">
+              Ask an environmental question
+            </label>
             <input
+              id="gemini-drawer-input"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -328,7 +386,7 @@ export default function GeminiDrawer() {
               aria-label="Send question"
               className="btn-tactile rounded-xl bg-[#7CE0C3] hover:bg-[#9BE9D3] px-4 py-2.5 text-xs font-bold text-[#07120F] disabled:opacity-45 flex items-center gap-1.5"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           </div>
           <p className="text-[10px] text-[#829D94]">

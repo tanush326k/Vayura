@@ -26,6 +26,7 @@ import { hasValidConsent } from "@/lib/consent/server";
 import { generateGeminiContent } from "@/lib/gemini/client";
 import { defaultGeminiFallback } from "@/lib/gemini/fallback";
 import { allow } from "@/lib/gemini/rateLimiter";
+import { resolveCallerKey } from "@/lib/gemini/callerKey";
 import { GeminiPlanResponse, GeminiPlanResponseSchema } from "@/lib/gemini/schema";
 
 export const runtime = "nodejs";
@@ -177,49 +178,6 @@ Respond ONLY with a JSON object matching this exact structure — no prose, no m
   ],
   "notes": "<optional overall note, strictly <= 420 chars>"
 }`;
-}
-
-// ---------------------------------------------------------------------------
-// Caller key helper
-// ---------------------------------------------------------------------------
-
-/**
- * Derives the rate-limit caller key from the request.
- *
- * Strategy: use the LAST non-empty trimmed token from X-Forwarded-For.
- *
- * Trust model:
- *   Render's reverse proxy appends the real observed client IP to the right of
- *   the X-Forwarded-For list. Any values to the left of that IP were supplied
- *   by the client or intermediate hops and are untrusted. Taking the last token
- *   gives the IP as recorded by the proxy closest to the application, which
- *   the client cannot spoof.
- *
- * ⚠️  DEPLOYMENT ASSUMPTION: this strategy is correct only when Render's proxy
- *   appends (not prepends) its observed IP. This assumption MUST be confirmed
- *   against Render's proxy header documentation before this service handles
- *   production traffic. If the deployment topology changes (e.g. multiple
- *   proxy tiers, CDN in front), the last-token strategy must be re-evaluated.
- *
- * Fallback: when the header is absent or all tokens are empty, the caller is
- *   placed into a shared "anonymous" bucket. All anonymous callers then share
- *   one rate-limit window, which is intentionally conservative.
- */
-function resolveCallerKey(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    // Split on commas, trim whitespace, discard empty segments.
-    const tokens = forwarded
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    // Use the last token: the IP appended by the trusted proxy.
-    if (tokens.length > 0) {
-      return tokens[tokens.length - 1];
-    }
-  }
-  // No usable IP — fall back to a shared anonymous bucket.
-  return "anonymous";
 }
 
 // ---------------------------------------------------------------------------

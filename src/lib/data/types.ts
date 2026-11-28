@@ -250,22 +250,9 @@ export type AirQualityQuery = z.infer<typeof AirQualityQuerySchema>;
 
 /**
  * Query schema for /api/forecast.
+ * Extends AirQualityQuerySchema with the forecast horizon parameter.
  */
-export const ForecastQuerySchema = z.object({
-  lat: z.preprocess(
-    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
-    z
-      .number({ required_error: "Latitude is required" })
-      .min(-90, "Latitude must be between -90 and 90")
-      .max(90, "Latitude must be between -90 and 90")
-  ),
-  lon: z.preprocess(
-    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
-    z
-      .number({ required_error: "Longitude is required" })
-      .min(-180, "Longitude must be between -180 and 180")
-      .max(180, "Longitude must be between -180 and 180")
-  ),
+export const ForecastQuerySchema = AirQualityQuerySchema.extend({
   days: z.preprocess(
     (val) => (val === null || val === "" || val === undefined ? 2 : Number(val)),
     z

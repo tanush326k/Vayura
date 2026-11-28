@@ -1,4 +1,5 @@
-import { AQICategory, CPCB_CATEGORIES } from "./types";
+import { calculateSubIndex } from "./cpcb";
+import { AQICategory, CPCB_CATEGORIES, PollutantCode } from "./types";
 
 export interface CategoryPresentation {
   swatchHex: string;
@@ -12,6 +13,39 @@ export interface CategoryPresentation {
   generalGuidance: string;
   sensitiveGroups: string;
   ventilationGuidance: string;
+}
+
+export interface ForecastHourlyReferenceBadge {
+  category: AQICategory;
+  subIndex: number;
+  swatchHex: string;
+  badgeBg: string;
+  inkHex: string;
+}
+
+/**
+ * Classifies a displayed hourly forecast concentration against official CPCB
+ * pollutant breakpoints using `calculateSubIndex` and maps it to presentation tokens.
+ * Pass the concentration rounded to match the displayed value so label and number agree.
+ */
+export function getForecastHourlyReferenceBadge(
+  pollutant: PollutantCode,
+  displayedConcentration: number
+): ForecastHourlyReferenceBadge | null {
+  if (!Number.isFinite(displayedConcentration) || displayedConcentration < 0) {
+    return null;
+  }
+  const sub = calculateSubIndex(pollutant, displayedConcentration);
+  if (!sub) return null;
+
+  const pres = CATEGORY_PRESENTATION[sub.category];
+  return {
+    category: sub.category,
+    subIndex: sub.subIndex,
+    swatchHex: CPCB_CATEGORIES[sub.category].colorHex,
+    badgeBg: pres.darkBadgeBg,
+    inkHex: pres.darkInkHex,
+  };
 }
 
 export const CATEGORY_PRESENTATION: Record<AQICategory, CategoryPresentation> = {

@@ -40,64 +40,31 @@ const CHAT_MODEL_CANDIDATES = [
 ];
 const DEFAULT_TIMEOUT_MS = 20000;
 
-async function fetchGeminiContentOnce(
-  prompt: string,
-  model: string,
-  apiKey: string,
-  timeoutMs: number,
-  disableThinking = false
-): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+interface RawGroundingCandidate {
+  groundingMetadata?: {
+    groundingChunks?: Array<{ web?: { title?: string; uri?: string } }>;
+  };
+}
 
+function resolveGeminiApiKey(options?: GeminiClientOptions): string {
+  const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.trim() === '') {
+    throw new GeminiError('Missing GEMINI_API_KEY environment variable');
+  }
+  return apiKey.trim();
+}
+
+async function withGeminiTimeout<T>(
+  timeoutMs: number,
+  fn: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
     controller.abort();
   }, timeoutMs);
 
-  const requestBody = {
-    contents: [
-      {
-        parts: [
-          {
-            text: prompt,
-          },
-        ],
-      },
-    ],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-    },
-  };
-
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new GeminiError(`Gemini API HTTP ${response.status}`, {
-        status: response.status,
-      });
-    }
-
-    const data = await response.json();
-
-    const candidate = data?.candidates?.[0];
-    const text = candidate?.content?.parts?.[0]?.text;
-
-    if (typeof text !== 'string') {
-      throw new GeminiError('Malformed or empty response from Gemini API');
-    }
-
-    return text;
+    return await fn(controller.signal);
   } catch (error: unknown) {
     if (error instanceof GeminiError) {
       throw error;
@@ -118,6 +85,88 @@ async function fetchGeminiContentOnce(
   }
 }
 
+function postGeminiJson(
+  url: string,
+  requestBody: Record<string, unknown>,
+  signal: AbortSignal
+): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(requestBody),
+    signal,
+  });
+}
+
+function collectGroundingSources(
+  candidate: RawGroundingCandidate | undefined,
+  seen: Set<string>,
+  target: Array<{ title: string; uri: string }>
+): void {
+  const rawChunks = candidate?.groundingMetadata?.groundingChunks ?? [];
+  for (const chunk of rawChunks) {
+    const uri = chunk?.web?.uri;
+    if (typeof uri === 'string' && uri.startsWith('http') && !seen.has(uri)) {
+      seen.add(uri);
+      target.push({
+        title: chunk.web?.title || new URL(uri).hostname,
+        uri,
+      });
+    }
+  }
+}
+
+async function fetchGeminiContentOnce(
+  prompt: string,
+  model: string,
+  apiKey: string,
+  timeoutMs: number,
+  disableThinking = false
+): Promise<string> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const requestBody = {
+    contents: [
+      {
+        parts: [
+          {
+            text: prompt,
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    },
+  };
+
+  return withGeminiTimeout(timeoutMs, async (signal) => {
+    const response = await postGeminiJson(url, requestBody, signal);
+
+    if (!response.ok) {
+      throw new GeminiError(`Gemini API HTTP ${response.status}`, {
+        status: response.status,
+      });
+    }
+
+    const data = await response.json();
+
+    const candidate = data?.candidates?.[0];
+    const text = candidate?.content?.parts?.[0]?.text;
+
+    if (typeof text !== 'string') {
+      throw new GeminiError('Malformed or empty response from Gemini API');
+    }
+
+    return text;
+  });
+}
+
 /**
  * Sends a prompt to the Google Gemini generateContent API and returns the textual response.
  * Requests application/json MIME type in generationConfig.
@@ -128,16 +177,13 @@ export async function generateGeminiContent(
   prompt: string,
   options?: GeminiClientOptions
 ): Promise<string> {
-  const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.trim() === '') {
-    throw new GeminiError('Missing GEMINI_API_KEY environment variable');
-  }
+  const trimmedKey = resolveGeminiApiKey(options);
 
   const primaryModel = options?.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   try {
-    return await fetchGeminiContentOnce(prompt, primaryModel, apiKey.trim(), timeoutMs);
+    return await fetchGeminiContentOnce(prompt, primaryModel, trimmedKey, timeoutMs);
   } catch (err: unknown) {
     // Only cascade on 404/503/timeout when caller did not pin an explicit override option
     if (
@@ -151,7 +197,7 @@ export async function generateGeminiContent(
           return await fetchGeminiContentOnce(
             prompt,
             fallbackModel,
-            apiKey.trim(),
+            trimmedKey,
             Math.min(timeoutMs, 10000),
             true
           );
@@ -192,12 +238,7 @@ export async function generateGeminiChat(
   systemInstruction: string,
   options?: GeminiClientOptions & { useSearchGrounding?: boolean; temperature?: number }
 ): Promise<GeminiChatResult> {
-  const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.trim() === '') {
-    throw new GeminiError('Missing GEMINI_API_KEY environment variable');
-  }
-
-  const trimmedKey = apiKey.trim();
+  const trimmedKey = resolveGeminiApiKey(options);
   const primaryModel = options?.model ?? process.env.GEMINI_MODEL ?? CHAT_MODEL_CANDIDATES[0]!;
   const timeoutMs = options?.timeoutMs ?? 25000;
 
@@ -205,11 +246,6 @@ export async function generateGeminiChat(
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, timeoutMs);
 
     const requestBody: Record<string, unknown> = {
       systemInstruction: {
@@ -230,15 +266,8 @@ export async function generateGeminiChat(
       requestBody.tools = [{ google_search: {} }];
     }
 
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal,
-      });
+    return withGeminiTimeout(timeoutMs, async (signal) => {
+      const response = await postGeminiJson(url, requestBody, signal);
 
       if (!response.ok) {
         throw new GeminiError(`Gemini API HTTP ${response.status}`, {
@@ -258,38 +287,12 @@ export async function generateGeminiChat(
         throw new GeminiError('Malformed or empty response from Gemini API');
       }
 
-      const rawChunks: Array<{ web?: { title?: string; uri?: string } }> =
-        candidate?.groundingMetadata?.groundingChunks ?? [];
       const seen = new Set<string>();
       const groundingSources: Array<{ title: string; uri: string }> = [];
-      for (const chunk of rawChunks) {
-        const uri = chunk?.web?.uri;
-        if (typeof uri === 'string' && uri.startsWith('http') && !seen.has(uri)) {
-          seen.add(uri);
-          groundingSources.push({
-            title: chunk.web?.title || new URL(uri).hostname,
-            uri,
-          });
-        }
-      }
+      collectGroundingSources(candidate, seen, groundingSources);
 
       return { text, model, groundingSources: groundingSources.slice(0, 5) };
-    } catch (error: unknown) {
-      if (error instanceof GeminiError) {
-        throw error;
-      }
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new GeminiError(`Gemini API request timed out after ${timeoutMs}ms`, {
-          isTimeout: true,
-          cause: error,
-        });
-      }
-      throw new GeminiError('Gemini API network request failed', {
-        cause: error,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    });
   };
 
   const candidates = options?.model
@@ -354,12 +357,7 @@ export async function streamGeminiChat(
   onChunk: (deltaText: string) => void,
   options?: GeminiClientOptions & { useSearchGrounding?: boolean; temperature?: number }
 ): Promise<GeminiChatResult> {
-  const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.trim() === '') {
-    throw new GeminiError('Missing GEMINI_API_KEY environment variable');
-  }
-
-  const trimmedKey = apiKey.trim();
+  const trimmedKey = resolveGeminiApiKey(options);
   const candidates = options?.model
     ? [options.model]
     : Array.from(
@@ -379,9 +377,6 @@ export async function streamGeminiChat(
       model
     )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(trimmedKey)}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
     const genConfig: Record<string, unknown> = {
       temperature: options?.temperature ?? 0.4,
       maxOutputTokens: 2048,
@@ -397,13 +392,8 @@ export async function streamGeminiChat(
       ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
     };
 
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal,
-      });
+    return withGeminiTimeout(timeoutMs, async (signal) => {
+      const response = await postGeminiJson(url, requestBody, signal);
 
       if (!response.ok || !response.body) {
         throw new GeminiError(`Gemini API HTTP ${response.status}`, { status: response.status });
@@ -437,18 +427,7 @@ export async function streamGeminiChat(
               fullText += delta;
               onChunk(delta);
             }
-            const rawChunks: Array<{ web?: { title?: string; uri?: string } }> =
-              candidate?.groundingMetadata?.groundingChunks ?? [];
-            for (const chunk of rawChunks) {
-              const uri = chunk?.web?.uri;
-              if (typeof uri === 'string' && uri.startsWith('http') && !seen.has(uri)) {
-                seen.add(uri);
-                groundingSources.push({
-                  title: chunk.web?.title || new URL(uri).hostname,
-                  uri,
-                });
-              }
-            }
+            collectGroundingSources(candidate, seen, groundingSources);
           } catch {
             // Skip partial/malformed SSE line
           }
@@ -460,18 +439,7 @@ export async function streamGeminiChat(
       }
 
       return { text: fullText.trim(), model, groundingSources: groundingSources.slice(0, 5) };
-    } catch (error: unknown) {
-      if (error instanceof GeminiError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new GeminiError(`Gemini API request timed out after ${timeoutMs}ms`, {
-          isTimeout: true,
-          cause: error,
-        });
-      }
-      throw new GeminiError('Gemini API network request failed', { cause: error });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    });
   };
 
   let lastError: unknown;

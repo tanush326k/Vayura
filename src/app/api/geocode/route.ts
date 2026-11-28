@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { openmeteoErrorResponse } from "@/lib/api/openmeteoError";
 import { CACHE_TTL, defaultCache, generateCacheKey } from "@/lib/cache/cache-manager";
 import { defaultOpenMeteo } from "@/lib/providers/openmeteo";
 
@@ -37,16 +38,10 @@ export async function GET(request: NextRequest) {
       results,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Geocoding service error";
-    const isTimeout = message.includes("timed out");
-    return NextResponse.json(
-      {
-        success: false,
-        error: isTimeout
-          ? "Location search timed out. Please try again."
-          : "Unable to search locations right now.",
-      },
-      { status: isTimeout ? 504 : 502 }
-    );
+    return openmeteoErrorResponse(error, {
+      rateLimit: "Location search rate limit reached. Please wait a moment and try again.",
+      timeout: "Location search timed out. Please try again.",
+      fallback: "Unable to search locations right now.",
+    });
   }
 }
